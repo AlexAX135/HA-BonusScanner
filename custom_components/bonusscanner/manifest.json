@@ -1,6 +1,6 @@
 {
   "domain": "bonusscanner",
-  "name": "Bonusscanner Aanbiedingen",
+  "name": "HA BonusScanner",
   "after_dependencies": [
     "todo"
   ],
@@ -22,5 +22,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/AlexAX135/HA-BonusScanner/issues",
   "requirements": [],
-  "version": "0.2.1"
+  "version": "0.3.0"
 }

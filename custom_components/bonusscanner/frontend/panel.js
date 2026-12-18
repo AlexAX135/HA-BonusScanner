@@ -166,7 +166,7 @@ class BonusscannerPanel extends HTMLElement {
         <div class="terms"><span class="label">${this._tab === "keyword" ? "Zoektermen:" : "Lijsten:"}</span>${terms}</div>
         ${failed}
         ${body}
-        <p class="foot">Bron bijgewerkt: ${esc(entry.generated || "onbekend")} · winkels: ${esc(entry.stores.length ? entry.stores.join(", ") : "alle")}</p>
+        <p class="foot">Versie ${esc(this._data?.version || "?")} · bron bijgewerkt: ${esc(entry.generated || "onbekend")} · winkels: ${esc(entry.stores.length ? entry.stores.join(", ") : "alle")}</p>
       </section>`;
   }
 
@@ -228,7 +228,7 @@ class BonusscannerPanel extends HTMLElement {
       </style>
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>
-        <span class="grow">Aanbiedingen</span>
+        <span class="grow">BonusScanner</span>
         <button class="refresh" ${this._busy ? "disabled" : ""}>${this._busy ? "Bezig…" : "Vernieuwen"}</button>
       </div>
       <div class="wrap">

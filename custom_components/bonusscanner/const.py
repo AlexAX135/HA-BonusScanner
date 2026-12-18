@@ -8,7 +8,7 @@ from typing import Final
 DOMAIN: Final = "bonusscanner"
 
 DEFAULT_URL: Final = "https://siebekoo.github.io/bonusscanner/deals.json"
-DEFAULT_NAME: Final = "Aanbiedingen"
+DEFAULT_NAME: Final = "BonusScanner"
 DEFAULT_SCAN_INTERVAL: Final = timedelta(hours=6)
 REQUEST_TIMEOUT: Final = 60
 
@@ -30,7 +30,7 @@ SOURCE_LIST: Final = "list"
 MAX_ATTRIBUTE_DEALS: Final = 50
 
 PANEL_URL_PATH: Final = "bonusscanner"
-PANEL_TITLE: Final = "Aanbiedingen"
+PANEL_TITLE: Final = "BonusScanner"
 PANEL_ICON: Final = "mdi:sale"
 PANEL_COMPONENT: Final = "bonusscanner-panel"
 STATIC_URL: Final = "/bonusscanner_static"

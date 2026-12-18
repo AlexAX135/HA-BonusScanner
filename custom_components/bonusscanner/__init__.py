@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -12,6 +14,8 @@ from .const import DOMAIN
 from .coordinator import BonusscannerConfigEntry, BonusscannerCoordinator
 from .panel import async_register_panel, async_unregister_panel
 from .websocket import async_register_websocket
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
@@ -31,7 +35,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BonusscannerConfigEntry)
     entry.runtime_data = coordinator
     coordinator.async_start_list_tracking()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await async_register_panel(hass)
+    try:
+        await async_register_panel(hass)
+    except Exception:  # noqa: BLE001 - paneel mag de sensoren niet blokkeren
+        _LOGGER.exception("Kon het BonusScanner-paneel niet in de zijbalk zetten")
     return True
 
 

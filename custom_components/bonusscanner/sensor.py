@@ -59,7 +59,7 @@ class BonusscannerEntity(CoordinatorEntity[BonusscannerCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Bonusscanner",
+            manufacturer="BonusScanner",
             entry_type=DeviceEntryType.SERVICE,
             configuration_url="https://github.com/Siebekoo/bonusscanner",
         )

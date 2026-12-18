@@ -110,7 +110,7 @@ async def test_setup_sensors_panel_ws_and_options(
     aioclient_mock.get(DEFAULT_URL, text=payload_text)
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Aanbiedingen",
+        title="BonusScanner",
         data={CONF_URL: DEFAULT_URL},
         options={
             CONF_KEYWORDS: ["koffie"],
@@ -123,17 +123,17 @@ async def test_setup_sensors_panel_ws_and_options(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    state = hass.states.get("sensor.aanbiedingen_fixed_search_terms")
+    state = hass.states.get("sensor.bonusscanner_fixed_search_terms")
     assert state is not None, hass.states.async_entity_ids()
     assert state.state == "2"
     assert state.attributes["unit_of_measurement"] == "offers"
     assert state.attributes["per_store"] == {"Albert Heijn": 1, "PLUS": 1}
 
-    lst = hass.states.get("sensor.aanbiedingen_shopping_list")
+    lst = hass.states.get("sensor.bonusscanner_shopping_list")
     assert lst.state == "1"  # alleen Pepsi Regular is deze week
     assert lst.attributes["deals"][0]["item"] == "2 pepsi"
 
-    updated = hass.states.get("sensor.aanbiedingen_source_updated")
+    updated = hass.states.get("sensor.bonusscanner_source_updated")
     assert updated.state == "2026-12-18T14:08:00+00:00"
 
     # Paneel staat in de zijbalk.
@@ -147,6 +147,7 @@ async def test_setup_sensors_panel_ws_and_options(
     data = msg["result"]["entries"][0]
     assert len(data["keyword_hits"]) == 2
     assert len(data["list_hits"]) == 1
+    assert msg["result"]["version"] == "0.3.0"
 
     # Boodschappenlijst verandert: opnieuw zoeken zonder de bron op te halen.
     calls = aioclient_mock.call_count
@@ -155,7 +156,7 @@ async def test_setup_sensors_panel_ws_and_options(
     await hass.async_block_till_done()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass.states.get("sensor.aanbiedingen_shopping_list").state == "2"
+    assert hass.states.get("sensor.bonusscanner_shopping_list").state == "2"
     assert aioclient_mock.call_count == calls
 
     # Opties aanpassen herlaadt de entry met nieuwe filters.
@@ -167,9 +168,9 @@ async def test_setup_sensors_panel_ws_and_options(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    deals = hass.states.get("sensor.aanbiedingen_fixed_search_terms").attributes["deals"]
+    deals = hass.states.get("sensor.bonusscanner_fixed_search_terms").attributes["deals"]
     assert {d["title"] for d in deals} == {"Pepsi Max 1,5 liter", "Pepsi Regular"}
-    assert hass.states.get("sensor.aanbiedingen_shopping_list").state == "0"
+    assert hass.states.get("sensor.bonusscanner_shopping_list").state == "0"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

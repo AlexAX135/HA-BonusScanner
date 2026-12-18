@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.loader import async_get_integration
 
 from .const import CONF_KEYWORDS, CONF_STORES, CONF_TODO_ENTITIES, CONF_WEEK, DOMAIN
 from .coordinator import BonusscannerConfigEntry
@@ -48,15 +49,21 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
     }
 
 
+async def _result(hass: HomeAssistant) -> dict[str, Any]:
+    integration = await async_get_integration(hass, DOMAIN)
+    return {
+        "version": str(integration.version),
+        "entries": [_entry_payload(e) for e in _loaded_entries(hass)],
+    }
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/deals"})
-@callback
-def ws_deals(
+@websocket_api.async_response
+async def ws_deals(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Alle treffers van alle Bonusscanner-entries."""
-    connection.send_result(
-        msg["id"], {"entries": [_entry_payload(e) for e in _loaded_entries(hass)]}
-    )
+    """Alle treffers van alle BonusScanner-entries."""
+    connection.send_result(msg["id"], await _result(hass))
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/refresh"})
@@ -67,6 +74,4 @@ async def ws_refresh(
     """Haal de bron opnieuw op en geef de nieuwe treffers terug."""
     for entry in _loaded_entries(hass):
         await entry.runtime_data.async_refresh()
-    connection.send_result(
-        msg["id"], {"entries": [_entry_payload(e) for e in _loaded_entries(hass)]}
-    )
+    connection.send_result(msg["id"], await _result(hass))

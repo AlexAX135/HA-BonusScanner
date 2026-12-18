@@ -1,4 +1,4 @@
-# Bonusscanner Aanbiedingen voor Home Assistant
+# HA BonusScanner
 
 Custom integration die supermarktaanbiedingen uit [Bonusscanner](https://github.com/Siebekoo/bonusscanner)
 in Home Assistant brengt. Hij zoekt op twee manieren:
@@ -8,7 +8,7 @@ in Home Assistant brengt. Hij zoekt op twee manieren:
   gekeken of het ergens in de aanbieding is. Verandert je lijst, dan wordt direct opnieuw gezocht.
 
 Welke winkels meedoen stel je in bij de integratie. Alle treffers zie je in het paneel
-**Aanbiedingen** in de zijbalk, waar je een aanbieding met één klik op je lijst zet.
+**BonusScanner** in de zijbalk, waar je een aanbieding met één klik op je lijst zet.
 
 Bonusscanner verzamelt de aanbiedingen van o.a. Albert Heijn, Jumbo, Lidl, Aldi, PLUS,
 Dirk, Hoogvliet, DekaMarkt, Vomar, Spar, Etos, Kruidvat, Action, Gall & Gall en Makro.
@@ -19,13 +19,13 @@ Dirk, Hoogvliet, DekaMarkt, Vomar, Spar, Etos, Kruidvat, Action, Gall & Gall en 
 
 1. Ga naar *Instellingen → Marketplace* (of HACS in oudere versies) → menu → *Aangepaste repositories*.
 2. Voeg `https://github.com/AlexAX135/HA-BonusScanner` toe als type *Integratie*.
-3. Installeer **Bonusscanner Aanbiedingen** en herstart Home Assistant.
+3. Installeer **HA BonusScanner** en herstart Home Assistant.
 
 **Handmatig:** kopieer `custom_components/bonusscanner` naar je `config/custom_components/` en herstart.
 
 ## Instellen
 
-*Instellingen → Apparaten & diensten → Integratie toevoegen → Bonusscanner Aanbiedingen*
+*Instellingen → Apparaten & diensten → Integratie toevoegen → HA BonusScanner*
 
 1. **Naam en bron.** Standaard `https://siebekoo.github.io/bonusscanner/deals.json`.
    Heb je de Bonusscanner-repo geforkt, vul dan je eigen URL in.
@@ -54,7 +54,7 @@ De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
 
 ## Paneel in de zijbalk
 
-Na het instellen verschijnt **Aanbiedingen** in de zijbalk, met twee tabbladen (vaste
+Na het instellen (en een herstart na installatie of update) verschijnt **BonusScanner** in de zijbalk, met twee tabbladen (vaste
 zoektermen en boodschappenlijst), filterknoppen per winkel en een knop *Vernieuwen*.
 Met *Op lijst* zet je een aanbieding op een to-do-lijst: standaard op de lijst van die winkel
 (`todo.albert_heijn`, `todo.lidl`, ...), of op een lijst die je bovenin kiest. Het aantal en de
@@ -68,10 +68,10 @@ dan zet deze automatisering nieuwe treffers erop, met aantal en winkel in de oms
 ```yaml
 triggers:
   - trigger: state
-    entity_id: sensor.aanbiedingen_vaste_zoektermen
+    entity_id: sensor.bonusscanner_vaste_zoektermen
 actions:
   - repeat:
-      for_each: "{{ state_attr('sensor.aanbiedingen_vaste_zoektermen', 'deals') or [] }}"
+      for_each: "{{ state_attr('sensor.bonusscanner_vaste_zoektermen', 'deals') or [] }}"
       sequence:
         - variables:
             lijst: "todo.{{ repeat.item.store | slugify }}"

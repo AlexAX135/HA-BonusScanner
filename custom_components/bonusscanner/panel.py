@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
@@ -16,6 +17,8 @@ from .const import (
     PANEL_URL_PATH,
     STATIC_URL,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 _STATIC_KEY = f"{DOMAIN}_static_registered"
@@ -48,6 +51,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         require_admin=False,
         config={},
     )
+    _LOGGER.info("BonusScanner-paneel staat in de zijbalk op /%s", PANEL_URL_PATH)
 
 
 @callback
