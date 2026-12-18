@@ -2,7 +2,17 @@
 
 from datetime import date
 
-from custom_components.bonusscanner.matching import clean_keywords, filter_deals, normalize
+from custom_components.bonusscanner.matching import (
+    clean_keywords,
+    item_to_term,
+    keyword_terms,
+    list_terms,
+    match_deals,
+    normalize,
+    parse_source,
+    term_matches,
+    words,
+)
 
 TODAY = date(2026, 12, 18)
 
@@ -15,28 +25,62 @@ def test_clean_keywords_dedupes():
     assert clean_keywords(["Koffie", "koffie ", "", "Pepsi Max"]) == ["koffie", "pepsi max"]
 
 
-def test_this_week_all_stores(payload):
-    result = filter_deals(payload, ["koffie", "café"], [], "deze", TODAY)
-    titles = [h["title"] for h in result.hits]
-    # Lidl-deal is verlopen, PLUS-duplicaat telt één keer.
-    assert titles == ["Douwe Egberts Aroma Rood koffiebonen", "PLUS Koffiepads Classic"]
-    assert result.hits[0]["keyword"] == "koffie"
-    assert "image" not in result.hits[0]
-    assert result.failed_stores == ["Vomar"]
-    assert result.total_deals == 6
+def test_item_to_term_strips_quantity():
+    assert item_to_term("2 melk") == "melk"
+    assert item_to_term("3x Pepsi Max") == "pepsi max"
+    assert item_to_term("2 × appels") == "appels"
+    assert item_to_term("7up") == "7up"
+
+
+def test_word_prefix_matching():
+    assert term_matches(["koffie"], words("Douwe Egberts koffiebonen"))
+    assert not term_matches(["ei"], words("Zeilen en touw"))
+    assert term_matches(["ei"], words("Scharrel eieren 10 st"))
+
+
+def test_parse_source(payload):
+    source = parse_source(payload, TODAY)
+    assert source.total_deals == 6
+    assert len(source.deals) == 5  # Lidl-deal is verlopen
+    assert source.failed_stores == ["Vomar"]
+    assert "image" not in source.deals[0]
+
+
+def test_keyword_hits_this_week(payload):
+    source = parse_source(payload, TODAY)
+    hits = match_deals(source, keyword_terms(["koffie", "café"]), [], "deze")
+    assert [h["title"] for h in hits] == [
+        "Douwe Egberts Aroma Rood koffiebonen",
+        "PLUS Koffiepads Classic",
+    ]
+    assert hits[0]["match"] == "koffie"
+    assert hits[0]["source"] == "keyword"
+    assert not any(k.startswith("_") for k in hits[0])
 
 
 def test_multiword_keyword_and_week(payload):
-    result = filter_deals(payload, ["pepsi max"], [], "deze", TODAY)
-    assert result.hits == []
-    result = filter_deals(payload, ["pepsi max"], [], "beide", TODAY)
-    assert [h["title"] for h in result.hits] == ["Pepsi Max 1,5 liter"]
+    source = parse_source(payload, TODAY)
+    assert match_deals(source, keyword_terms(["pepsi max"]), [], "deze") == []
+    hits = match_deals(source, keyword_terms(["pepsi max"]), [], "beide")
+    assert [h["title"] for h in hits] == ["Pepsi Max 1,5 liter"]
 
 
 def test_store_filter(payload):
-    result = filter_deals(payload, ["koffie"], ["plus"], "beide", TODAY)
-    assert {h["store"] for h in result.hits} == {"PLUS"}
+    source = parse_source(payload, TODAY)
+    hits = match_deals(source, keyword_terms(["koffie"]), ["plus"], "beide")
+    assert {h["store"] for h in hits} == {"PLUS"}
 
 
-def test_no_keywords_no_hits(payload):
-    assert filter_deals(payload, [], [], "beide", TODAY).hits == []
+def test_list_hits(payload):
+    source = parse_source(payload, TODAY)
+    terms = list_terms({"todo.ah": ["2 Pepsi", "brood"], "todo.lidl": ["pepsi"]})
+    assert [t.text for t in terms] == ["pepsi", "brood"]
+    hits = match_deals(source, terms, [], "beide")
+    assert {h["title"] for h in hits} == {"Pepsi Max 1,5 liter", "Pepsi Regular"}
+    assert hits[0]["source"] == "list"
+    assert hits[0]["todo_entity"] == "todo.ah"
+    assert hits[0]["item"] == "2 Pepsi"
+
+
+def test_no_terms_no_hits(payload):
+    assert match_deals(parse_source(payload, TODAY), [], [], "beide") == []

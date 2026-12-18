@@ -1,8 +1,14 @@
 # Bonusscanner Aanbiedingen voor Home Assistant
 
 Custom integration die supermarktaanbiedingen uit [Bonusscanner](https://github.com/Siebekoo/bonusscanner)
-in Home Assistant brengt. Je stelt via de UI zoekwoorden en winkels in; de integratie
-haalt elke 6 uur `deals.json` op, filtert op jouw producten en toont alleen de treffers.
+in Home Assistant brengt. Hij zoekt op twee manieren:
+
+- **Vaste zoektermen**: producten die je altijd in de gaten wilt houden (`koffie`, `pepsi max`).
+- **Je boodschappenlijst**: voor elk openstaand item op de gekozen to-do-lijsten wordt
+  gekeken of het ergens in de aanbieding is. Verandert je lijst, dan wordt direct opnieuw gezocht.
+
+Welke winkels meedoen stel je in bij de integratie. Alle treffers zie je in het paneel
+**Aanbiedingen** in de zijbalk, waar je een aanbieding met één klik op je lijst zet.
 
 Bonusscanner verzamelt de aanbiedingen van o.a. Albert Heijn, Jumbo, Lidl, Aldi, PLUS,
 Dirk, Hoogvliet, DekaMarkt, Vomar, Spar, Etos, Kruidvat, Action, Gall & Gall en Makro.
@@ -24,9 +30,12 @@ Dirk, Hoogvliet, DekaMarkt, Vomar, Spar, Etos, Kruidvat, Action, Gall & Gall en 
 1. **Naam en bron.** Standaard `https://siebekoo.github.io/bonusscanner/deals.json`.
    Heb je de Bonusscanner-repo geforkt, vul dan je eigen URL in.
 2. **Filters.**
-   - *Zoekwoorden*: één per regel, bv. `koffie`, `pepsi max`. Hoofdletters en accenten maken
-     niet uit. Bij meerdere woorden moeten ze allemaal in de titel staan.
-   - *Winkels*: leeg = alle winkels.
+   - *Vaste zoektermen*: één per regel, bv. `koffie`, `pepsi max`. Hoofdletters en accenten
+     maken niet uit. Elk woord moet het begin van een woord in de titel zijn
+     (`koffie` vindt `koffiebonen`, `ei` vindt `eieren` maar niet `zeilen`).
+   - *Boodschappenlijsten*: kies je to-do-lijsten (bv. lokale lijsten per winkel). Een aantal
+     vooraan in een item (`2 melk`, `3x pepsi`) wordt genegeerd.
+   - *Winkels die meedoen*: vink aan welke winkels je wilt zien; niets aangevinkt = alle winkels.
    - *Week*: deze week, volgende week of beide.
 
 Filters pas je later aan via **Configureren** bij de integratie. Wil je aparte filters
@@ -36,13 +45,22 @@ Filters pas je later aan via **Configureren** bij de integratie. Wil je aparte f
 
 | Entiteit | Inhoud |
 |---|---|
-| `sensor.<naam>_treffers` | Aantal treffers. Attributen: `deals` (max. 50, met `store`, `title`, `deal_text`, `price_now`, `price_was`, `size`, `valid_from`, `valid_until`, `discount_pct`, `week`, `url`, `keyword`), `per_store`, `failed_stores` |
+| `sensor.<naam>_vaste_zoektermen` | Aantal treffers voor je vaste zoektermen. Attributen: `deals` (max. 50, met `store`, `title`, `deal_text`, `price_now`, `price_was`, `size`, `valid_from`, `valid_until`, `discount_pct`, `week`, `url`, `match`), `per_store` |
+| `sensor.<naam>_boodschappenlijst` | Aantal aanbiedingen voor items op je lijst. Elke deal heeft ook `item` en `todo_entity` |
 | `sensor.<naam>_bron_bijgewerkt` | Wanneer Bonusscanner de data voor het laatst vernieuwde (diagnostisch) |
 
 De volledige bron (~640 KB) wordt nooit als attribuut opgeslagen; alleen de treffers.
 De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
 
-## Voorbeeld: treffers op je to-do-lijst per winkel
+## Paneel in de zijbalk
+
+Na het instellen verschijnt **Aanbiedingen** in de zijbalk, met twee tabbladen (vaste
+zoektermen en boodschappenlijst), filterknoppen per winkel en een knop *Vernieuwen*.
+Met *Op lijst* zet je een aanbieding op een to-do-lijst: standaard op de lijst van die winkel
+(`todo.albert_heijn`, `todo.lidl`, ...), of op een lijst die je bovenin kiest. Het aantal en de
+winkel komen in de omschrijving, bv. `1× · Albert Heijn · 1+1 gratis · t/m 2026-12-21`.
+
+## Voorbeeld: treffers automatisch op je to-do-lijst per winkel
 
 Werk je met een lokale to-do-lijst per winkel (`todo.albert_heijn`, `todo.lidl`, ...),
 dan zet deze automatisering nieuwe treffers erop, met aantal en winkel in de omschrijving:
@@ -50,10 +68,10 @@ dan zet deze automatisering nieuwe treffers erop, met aantal en winkel in de oms
 ```yaml
 triggers:
   - trigger: state
-    entity_id: sensor.aanbiedingen_treffers
+    entity_id: sensor.aanbiedingen_vaste_zoektermen
 actions:
   - repeat:
-      for_each: "{{ state_attr('sensor.aanbiedingen_treffers', 'deals') or [] }}"
+      for_each: "{{ state_attr('sensor.aanbiedingen_vaste_zoektermen', 'deals') or [] }}"
       sequence:
         - variables:
             lijst: "todo.{{ repeat.item.store | slugify }}"

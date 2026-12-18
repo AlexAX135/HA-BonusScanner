@@ -12,40 +12,44 @@
       "filters": {
         "title": "Waar zoek je naar?",
         "data": {
-          "keywords": "Zoekwoorden",
-          "stores": "Winkels",
+          "keywords": "Vaste zoektermen",
+          "todo_entities": "Boodschappenlijsten",
+          "stores": "Winkels die meedoen",
           "week": "Week"
         },
         "data_description": {
-          "keywords": "Eén zoekwoord per regel, bijvoorbeeld 'koffie' of 'pepsi max'. Alle woorden moeten in de titel staan.",
-          "stores": "Laat leeg voor alle winkels.",
+          "keywords": "Producten die altijd gezocht worden, één per regel, bijvoorbeeld 'koffie' of 'pepsi max'.",
+          "todo_entities": "Voor openstaande items op deze to-do-lijsten wordt ook naar aanbiedingen gezocht. Een aantal vooraan ('2 melk') wordt genegeerd.",
+          "stores": "Niets aangevinkt betekent: alle winkels.",
           "week": "Welke week aan aanbiedingen je wilt zien."
         }
       }
     },
     "error": {
       "cannot_connect": "Kan de bron niet ophalen of lezen.",
-      "no_keywords": "Vul minstens één zoekwoord in."
+      "no_terms": "Vul minstens één zoekterm in of kies een boodschappenlijst."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Filters aanpassen",
+        "title": "Instellingen",
         "data": {
-          "keywords": "Zoekwoorden",
-          "stores": "Winkels",
+          "keywords": "Vaste zoektermen",
+          "todo_entities": "Boodschappenlijsten",
+          "stores": "Winkels die meedoen",
           "week": "Week"
         },
         "data_description": {
-          "keywords": "Eén zoekwoord per regel, bijvoorbeeld 'koffie' of 'pepsi max'. Alle woorden moeten in de titel staan.",
-          "stores": "Laat leeg voor alle winkels.",
+          "keywords": "Producten die altijd gezocht worden, één per regel, bijvoorbeeld 'koffie' of 'pepsi max'.",
+          "todo_entities": "Voor openstaande items op deze to-do-lijsten wordt ook naar aanbiedingen gezocht. Een aantal vooraan ('2 melk') wordt genegeerd.",
+          "stores": "Niets aangevinkt betekent: alle winkels.",
           "week": "Welke week aan aanbiedingen je wilt zien."
         }
       }
     },
     "error": {
-      "no_keywords": "Vul minstens één zoekwoord in."
+      "no_terms": "Vul minstens één zoekterm in of kies een boodschappenlijst."
     }
   },
   "selector": {
@@ -60,7 +64,11 @@
   "entity": {
     "sensor": {
       "matches": {
-        "name": "Treffers",
+        "name": "Vaste zoektermen",
+        "unit_of_measurement": "aanbiedingen"
+      },
+      "list_matches": {
+        "name": "Boodschappenlijst",
         "unit_of_measurement": "aanbiedingen"
       },
       "source_updated": {

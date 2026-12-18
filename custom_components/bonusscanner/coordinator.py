@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 import json
 import logging
 from typing import Any
@@ -11,14 +12,18 @@ import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_KEYWORDS,
     CONF_STORES,
+    CONF_TODO_ENTITIES,
     CONF_WEEK,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_URL,
@@ -26,7 +31,7 @@ from .const import (
     REQUEST_TIMEOUT,
     WEEK_THIS,
 )
-from .matching import FilterResult, filter_deals
+from .matching import Source, keyword_terms, list_terms, match_deals, parse_source
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +40,15 @@ type BonusscannerConfigEntry = ConfigEntry[BonusscannerCoordinator]
 
 class BonusscannerError(Exception):
     """De bron kon niet worden opgehaald of gelezen."""
+
+
+@dataclass
+class BonusscannerData:
+    """Wat de coordinator aan de entiteiten en het paneel geeft."""
+
+    source: Source
+    keyword_hits: list[dict[str, Any]] = field(default_factory=list)
+    list_hits: list[dict[str, Any]] = field(default_factory=list)
 
 
 async def async_fetch_payload(hass: HomeAssistant, url: str) -> dict[str, Any]:
@@ -58,8 +72,12 @@ async def async_fetch_payload(hass: HomeAssistant, url: str) -> dict[str, Any]:
     return payload
 
 
-class BonusscannerCoordinator(DataUpdateCoordinator[FilterResult]):
-    """Haalt periodiek de bron op en bewaart alleen de treffers."""
+class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
+    """Haalt periodiek de bron op en zoekt treffers.
+
+    De bron wordt elke 6 uur opgehaald. Verandert een gekozen boodschappenlijst,
+    dan wordt alleen opnieuw gezocht in de al opgehaalde (afgeslankte) bron.
+    """
 
     config_entry: BonusscannerConfigEntry
 
@@ -71,22 +89,87 @@ class BonusscannerCoordinator(DataUpdateCoordinator[FilterResult]):
             name=DOMAIN,
             update_interval=DEFAULT_SCAN_INTERVAL,
         )
+        self._source: Source | None = None
+        self._rematch_debouncer = Debouncer(
+            hass,
+            _LOGGER,
+            cooldown=2,
+            immediate=False,
+            function=self._async_rematch,
+            background=True,
+        )
 
-    async def _async_update_data(self) -> FilterResult:
-        entry = self.config_entry
-        url = entry.data.get(CONF_URL, DEFAULT_URL)
+    @property
+    def todo_entities(self) -> list[str]:
+        return list(self.config_entry.options.get(CONF_TODO_ENTITIES, []))
+
+    @callback
+    def async_start_list_tracking(self) -> None:
+        """Zoek opnieuw zodra een gekozen boodschappenlijst verandert."""
+        if not self.todo_entities:
+            return
+
+        @callback
+        def _on_change(event: Event[EventStateChangedData]) -> None:
+            self._rematch_debouncer.async_schedule_call()
+
+        self.config_entry.async_on_unload(
+            async_track_state_change_event(self.hass, self.todo_entities, _on_change)
+        )
+        self.config_entry.async_on_unload(self._rematch_debouncer.async_shutdown)
+
+    async def _async_list_items(self) -> dict[str, list[str]]:
+        """Openstaande items per gekozen to-do-lijst."""
+        result: dict[str, list[str]] = {}
+        for entity_id in self.todo_entities:
+            if self.hass.states.get(entity_id) is None:
+                continue
+            try:
+                response = await self.hass.services.async_call(
+                    "todo",
+                    "get_items",
+                    {"entity_id": entity_id, "status": ["needs_action"]},
+                    blocking=True,
+                    return_response=True,
+                )
+            except HomeAssistantError as err:
+                _LOGGER.debug("Kan items van %s niet lezen: %s", entity_id, err)
+                continue
+            items = (response or {}).get(entity_id, {}).get("items", [])
+            result[entity_id] = [i.get("summary", "") for i in items]
+        return result
+
+    async def _async_build(self, source: Source) -> BonusscannerData:
+        options = self.config_entry.options
+        stores = options.get(CONF_STORES, [])
+        week = options.get(CONF_WEEK, WEEK_THIS)
+        items = await self._async_list_items()
+
+        def _match() -> BonusscannerData:
+            return BonusscannerData(
+                source=source,
+                keyword_hits=match_deals(
+                    source, keyword_terms(options.get(CONF_KEYWORDS, [])), stores, week
+                ),
+                list_hits=match_deals(source, list_terms(items), stores, week),
+            )
+
+        return await self.hass.async_add_executor_job(_match)
+
+    async def _async_rematch(self) -> None:
+        if self._source is None:
+            return
+        self.async_set_updated_data(await self._async_build(self._source))
+
+    async def _async_update_data(self) -> BonusscannerData:
+        url = self.config_entry.data.get(CONF_URL, DEFAULT_URL)
         try:
             payload = await async_fetch_payload(self.hass, url)
         except BonusscannerError as err:
             raise UpdateFailed(str(err)) from err
 
-        # Filteren gebeurt ook in de executor; daarna wordt de grote payload
-        # weggegooid en houden we alleen de treffers vast.
-        return await self.hass.async_add_executor_job(
-            filter_deals,
-            payload,
-            entry.options.get(CONF_KEYWORDS, []),
-            entry.options.get(CONF_STORES, []),
-            entry.options.get(CONF_WEEK, WEEK_THIS),
-            dt_util.now().date(),
+        # Afslanken in de executor; daarna is de grote payload weg.
+        self._source = await self.hass.async_add_executor_job(
+            parse_source, payload, dt_util.now().date()
         )
+        return await self._async_build(self._source)

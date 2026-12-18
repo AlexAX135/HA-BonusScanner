@@ -14,7 +14,14 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_KEYWORDS, CONF_STORES, CONF_WEEK, DOMAIN, MAX_ATTRIBUTE_DEALS
+from .const import (
+    CONF_KEYWORDS,
+    CONF_STORES,
+    CONF_TODO_ENTITIES,
+    CONF_WEEK,
+    DOMAIN,
+    MAX_ATTRIBUTE_DEALS,
+)
 from .coordinator import BonusscannerConfigEntry, BonusscannerCoordinator
 
 PARALLEL_UPDATES = 0
@@ -33,6 +40,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             BonusscannerMatchesSensor(coordinator),
+            BonusscannerListMatchesSensor(coordinator),
             BonusscannerUpdatedSensor(coordinator),
         ]
     )
@@ -57,31 +65,64 @@ class BonusscannerEntity(CoordinatorEntity[BonusscannerCoordinator]):
         )
 
 
-class BonusscannerMatchesSensor(BonusscannerEntity, SensorEntity):
-    """Aantal aanbiedingen dat op je zoekwoorden matcht."""
+class _HitsSensor(BonusscannerEntity, SensorEntity):
+    """Basis: aantal treffers met een beperkte lijst als attribuut."""
 
     # Treffers niet in de database opslaan; alleen het aantal wordt bewaard.
-    _unrecorded_attributes = frozenset({"deals", "per_store"})
+    _unrecorded_attributes = frozenset({"deals", "per_store", "truncated"})
+
+    def _hits(self) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    @property
+    def native_value(self) -> int:
+        return len(self._hits())
+
+    def _base_attributes(self) -> dict[str, Any]:
+        hits = self._hits()
+        options = self.coordinator.config_entry.options
+        return {
+            "deals": hits[:MAX_ATTRIBUTE_DEALS],
+            "truncated": len(hits) > MAX_ATTRIBUTE_DEALS,
+            "per_store": dict(Counter(h["store"] for h in hits)),
+            "stores": options.get(CONF_STORES, []),
+            "week": options.get(CONF_WEEK),
+        }
+
+
+class BonusscannerMatchesSensor(_HitsSensor):
+    """Aanbiedingen voor je vaste zoektermen."""
 
     def __init__(self, coordinator: BonusscannerCoordinator) -> None:
         super().__init__(coordinator, "matches")
 
-    @property
-    def native_value(self) -> int:
-        return len(self.coordinator.data.hits)
+    def _hits(self) -> list[dict[str, Any]]:
+        return self.coordinator.data.keyword_hits
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        data = self.coordinator.data
-        options = self.coordinator.config_entry.options
         return {
-            "deals": data.hits[:MAX_ATTRIBUTE_DEALS],
-            "truncated": len(data.hits) > MAX_ATTRIBUTE_DEALS,
-            "per_store": dict(Counter(h["store"] for h in data.hits)),
-            "keywords": options.get(CONF_KEYWORDS, []),
-            "stores": options.get(CONF_STORES, []),
-            "week": options.get(CONF_WEEK),
-            "failed_stores": data.failed_stores,
+            **self._base_attributes(),
+            "keywords": self.coordinator.config_entry.options.get(CONF_KEYWORDS, []),
+        }
+
+
+class BonusscannerListMatchesSensor(_HitsSensor):
+    """Aanbiedingen voor items die al op je boodschappenlijst staan."""
+
+    def __init__(self, coordinator: BonusscannerCoordinator) -> None:
+        super().__init__(coordinator, "list_matches")
+
+    def _hits(self) -> list[dict[str, Any]]:
+        return self.coordinator.data.list_hits
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            **self._base_attributes(),
+            "todo_entities": self.coordinator.config_entry.options.get(
+                CONF_TODO_ENTITIES, []
+            ),
         }
 
 
@@ -96,7 +137,7 @@ class BonusscannerUpdatedSensor(BonusscannerEntity, SensorEntity):
 
     @property
     def native_value(self) -> datetime | None:
-        generated = self.coordinator.data.generated
+        generated = self.coordinator.data.source.generated
         if not generated:
             return None
         try:
@@ -109,5 +150,9 @@ class BonusscannerUpdatedSensor(BonusscannerEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        data = self.coordinator.data
-        return {"total_deals": data.total_deals, "stores": data.available_stores}
+        source = self.coordinator.data.source
+        return {
+            "total_deals": source.total_deals,
+            "stores": source.available_stores,
+            "failed_stores": source.failed_stores,
+        }

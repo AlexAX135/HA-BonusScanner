@@ -12,40 +12,44 @@
       "filters": {
         "title": "What are you looking for?",
         "data": {
-          "keywords": "Keywords",
-          "stores": "Stores",
+          "keywords": "Fixed search terms",
+          "todo_entities": "Shopping lists",
+          "stores": "Participating stores",
           "week": "Week"
         },
         "data_description": {
-          "keywords": "One keyword per line, e.g. 'coffee' or 'pepsi max'. All words must appear in the title.",
-          "stores": "Leave empty for all stores.",
+          "keywords": "Products that are always searched, one per line, e.g. 'coffee' or 'pepsi max'.",
+          "todo_entities": "Open items on these to-do lists are also searched for offers. A leading quantity ('2 milk') is ignored.",
+          "stores": "Nothing checked means: all stores.",
           "week": "Which week of offers to show."
         }
       }
     },
     "error": {
       "cannot_connect": "Cannot fetch or read the source.",
-      "no_keywords": "Enter at least one keyword."
+      "no_terms": "Enter at least one search term or pick a shopping list."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Change filters",
+        "title": "Settings",
         "data": {
-          "keywords": "Keywords",
-          "stores": "Stores",
+          "keywords": "Fixed search terms",
+          "todo_entities": "Shopping lists",
+          "stores": "Participating stores",
           "week": "Week"
         },
         "data_description": {
-          "keywords": "One keyword per line, e.g. 'coffee' or 'pepsi max'. All words must appear in the title.",
-          "stores": "Leave empty for all stores.",
+          "keywords": "Products that are always searched, one per line, e.g. 'coffee' or 'pepsi max'.",
+          "todo_entities": "Open items on these to-do lists are also searched for offers. A leading quantity ('2 milk') is ignored.",
+          "stores": "Nothing checked means: all stores.",
           "week": "Which week of offers to show."
         }
       }
     },
     "error": {
-      "no_keywords": "Enter at least one keyword."
+      "no_terms": "Enter at least one search term or pick a shopping list."
     }
   },
   "selector": {
@@ -60,7 +64,11 @@
   "entity": {
     "sensor": {
       "matches": {
-        "name": "Matches",
+        "name": "Fixed search terms",
+        "unit_of_measurement": "offers"
+      },
+      "list_matches": {
+        "name": "Shopping list",
         "unit_of_measurement": "offers"
       },
       "source_updated": {
