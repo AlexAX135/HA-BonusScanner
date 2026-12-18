@@ -4,6 +4,7 @@ from datetime import date
 
 from custom_components.bonusscanner.matching import (
     clean_keywords,
+    discount,
     item_to_term,
     keyword_terms,
     list_terms,
@@ -106,3 +107,13 @@ def test_icon_candidates_prefers_svg_then_largest():
     assert "https://www.example.nl/mask.svg" not in urls
     assert urls[-1] == "https://www.example.nl/favicon.svg"
     assert store_slug("Gall & Gall") == "gall_gall"
+
+
+def test_hits_sorted_by_discount(payload):
+    source = parse_source(payload, TODAY)
+    hits = match_deals(source, keyword_terms(["koffie", "pepsi"]), [], "beide")
+    pcts = [discount(h) for h in hits]
+    assert pcts == sorted(pcts, reverse=True)
+    assert discount({"effective_pct": 0, "discount_pct": 30}) == 30
+    assert discount({"effective_pct": 50, "discount_pct": None}) == 50
+    assert discount({}) == 0

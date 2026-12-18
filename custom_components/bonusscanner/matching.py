@@ -194,12 +194,21 @@ def match_deals(
 
     hits.sort(
         key=lambda h: (
+            -discount(h),
             normalize(h["store"]),
-            -(h.get("discount_pct") or 0),
             normalize(h["title"]),
         )
     )
     return hits
+
+
+def discount(deal: dict[str, Any]) -> float:
+    """Korting in procenten: effectieve korting, anders de genoemde korting."""
+    for key in ("effective_pct", "discount_pct"):
+        value = deal.get(key)
+        if isinstance(value, (int, float)) and value > 0:
+            return float(value)
+    return 0.0
 
 
 def keyword_terms(keywords: Iterable[str]) -> list[Term]:

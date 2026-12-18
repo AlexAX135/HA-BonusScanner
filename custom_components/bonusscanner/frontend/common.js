@@ -111,6 +111,9 @@ const parseDate = (v) => {
 export const fmtDay = (d) => d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
 
 // { upcoming, label, short, urgent, days }
+// Korting in procenten: effectieve korting (bij x voor y), anders de genoemde korting.
+export const discount = (hit) => Number(hit.effective_pct) || Number(hit.discount_pct) || 0;
+
 export const period = (hit, today = todayLocal()) => {
   const from = parseDate(hit.valid_from);
   const until = parseDate(hit.valid_until);

@@ -7,7 +7,7 @@
 // stores: [Lidl, Jumbo]      (optioneel, alleen deze winkels)
 // show_upcoming: false       ook aanbiedingen die nog moeten beginnen
 
-import { LOGO_CSS, esc, euro, logoHtml, period, wireLogos } from "./common.js";
+import { LOGO_CSS, discount, esc, euro, logoHtml, period, wireLogos } from "./common.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 
@@ -82,7 +82,7 @@ class BonusscannerCard extends HTMLElement {
     const stores = (this._config.stores || []).map((s) => String(s).toLowerCase());
     if (stores.length) hits = hits.filter((h) => stores.includes(String(h.store).toLowerCase()));
     if (!this._config.show_upcoming) hits = hits.filter((h) => !period(h).upcoming);
-    // Dubbele (vast én lijst) maar één keer, daarna: lijst eerst, dan wat het eerst afloopt.
+    // Dubbele (vast én lijst) maar één keer, daarna: hoogste korting eerst, dan wat het eerst afloopt.
     const seen = new Set();
     hits = hits.filter((h) => {
       const key = `${h.store}|${h.title}|${h.week}`;
@@ -90,7 +90,7 @@ class BonusscannerCard extends HTMLElement {
       seen.add(key);
       return true;
     });
-    const rank = (h) => [h.source === "list" ? 0 : 1, period(h).days ?? 99, -(h.discount_pct || 0)];
+    const rank = (h) => [-discount(h), period(h).days ?? 99];
     hits.sort((a, b) => {
       const ra = rank(a);
       const rb = rank(b);
