@@ -66,10 +66,17 @@ van de aanbieding als vervaldatum.
 "nog t/m morgen", "laatste dag") of wanneer hij begint ("vanaf di 22 dec"). Aanbiedingen die nog
 moeten beginnen staan in een apart blok *Binnenkort*. Verlopen aanbiedingen verdwijnen vanzelf.
 
-**Winkellogo's.** De integratie bevat zelf geen logo's van winkels (die zijn merkbeschermd). Het paneel
-laadt het icoon van de website van de winkel; lukt dat niet, dan zie je een gekleurd blokje met de
-beginletters. Eigen logo's gaan voor: zet ze als `<winkel>.png` of `.svg` in `/config/www/bonusscanner/`,
-met de winkelnaam in kleine letters en `_` voor spaties en tekens, bv. `albert_heijn.png`, `gall_gall.png`.
+**Winkeliconen.** Per winkel zoekt het paneel in deze volgorde naar een icoon:
+1. je eigen bestand in `/config/www/bonusscanner/`: `<winkel>.svg` of `.png`, met de winkelnaam in
+   kleine letters en `_` voor spaties en tekens, bv. `albert_heijn.svg`, `gall_gall.svg`;
+2. een `phu:`-icoon van [Custom Brand Icons](https://github.com/elax46/custom-brand-icons), als je die
+   hebt geïnstalleerd (nu voor Aldi en Lidl);
+3. de meegeleverde SVG van [Simple Icons](https://simpleicons.org) (CC0) voor Albert Heijn, Aldi en Lidl;
+4. het favicon van de website van de winkel;
+5. een gekleurd blokje met de beginletters.
+
+De merken en logo's zijn eigendom van de betreffende winkels en worden alleen gebruikt om de winkel
+aan te duiden.
 
 ## Voorbeeld: treffers automatisch op je to-do-lijst per winkel
 

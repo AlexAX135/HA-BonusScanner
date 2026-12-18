@@ -17,13 +17,15 @@ const euro = (v) =>
 
 const AUTO = "__auto__";
 
-// Winkels: website (voor het icoon) en een kleur voor de terugval met beginletters.
-// Logobestanden zitten bewust niet in de integratie; het icoon komt van de site van de winkel.
+// Winkels: kleur van de tegel, website (favicon als laatste redmiddel),
+// icoon uit Custom Brand Icons (phu:, als dat geïnstalleerd is) en meegeleverde
+// Simple Icons-SVG (CC0, zie icons/README.md).
+const ICON_BASE = new URL("./icons/", import.meta.url).href;
 const STORES = {
-  "albert heijn": { domain: "www.ah.nl", color: "#00ade6" },
+  "albert heijn": { domain: "www.ah.nl", color: "#04ace6", bundled: "albert_heijn" },
   jumbo: { domain: "www.jumbo.com", color: "#eeb717" },
-  lidl: { domain: "www.lidl.nl", color: "#0050aa" },
-  aldi: { domain: "www.aldi.nl", color: "#00005f" },
+  lidl: { domain: "www.lidl.nl", color: "#0050aa", phu: "phu:lidl", bundled: "lidl" },
+  aldi: { domain: "www.aldi.nl", color: "#2490d7", phu: "phu:aldi-nord", bundled: "aldi" },
   plus: { domain: "www.plus.nl", color: "#e2001a" },
   dirk: { domain: "www.dirk.nl", color: "#d2001e" },
   hoogvliet: { domain: "www.hoogvliet.com", color: "#003d7c" },
@@ -47,20 +49,30 @@ const initials = (name) =>
     .map((w) => w[0].toUpperCase())
     .join("");
 
-// Volgorde van pogingen: eigen bestand in /config/www/bonusscanner/, dan de site van de winkel.
-const logoSources = (name) => {
+// Is de icon-set van Custom Brand Icons (phu:) in de frontend geladen?
+const hasPhu = () => Boolean(window.customIconsets?.phu || window.customIcons?.phu);
+
+// Volgorde: eigen SVG/PNG in /config/www/bonusscanner/ > phu:-icoon > meegeleverde
+// Simple Icons-SVG > favicon van de winkel > gekleurde beginletters.
+const logoSources = (name, phuAvailable) => {
   const slug = slugify(name);
-  const { domain } = storeInfo(name);
-  const list = [`/local/bonusscanner/${slug}.png`, `/local/bonusscanner/${slug}.svg`];
+  const { domain, bundled } = storeInfo(name);
+  const list = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
+  if (phuAvailable) return list;
+  if (bundled) list.push(`${ICON_BASE}${bundled}.svg`);
   if (domain) list.push(`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`);
   return list;
 };
 
 const logoHtml = (name, size = 32) => {
-  const { color } = storeInfo(name);
-  const sources = logoSources(name);
-  return `<span class="logo" style="width:${size}px;height:${size}px;--logo-color:${color}">
-      <span class="initials">${esc(initials(name))}</span>
+  const info = storeInfo(name);
+  const phu = info.phu && hasPhu() ? info.phu : null;
+  const sources = logoSources(name, Boolean(phu));
+  const base = phu
+    ? `<ha-icon class="brand" icon="${esc(phu)}"></ha-icon>`
+    : `<span class="initials">${esc(initials(name))}</span>`;
+  return `<span class="logo" style="width:${size}px;height:${size}px;--logo-color:${info.color};--mdc-icon-size:${Math.round(size * 0.7)}px">
+      ${base}
       <img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}">
     </span>`;
 };
@@ -332,6 +344,8 @@ class BonusscannerPanel extends HTMLElement {
         .logo .initials { margin: auto; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
         .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; }
         .logo img.ok { display: block; }
+        .logo img.glyph { background: transparent; padding: 15%; box-sizing: border-box; }
+        .logo ha-icon.brand { margin: auto; color: #fff; display: flex; }
         .chip .logo { border-radius: 50%; }
         .hit { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider-color); }
         .main { flex: 1; min-width: 0; }
@@ -395,7 +409,10 @@ class BonusscannerPanel extends HTMLElement {
       // Heel kleine favicons (bv. 1×1-plaatjes) tellen niet.
       img.addEventListener("load", () => {
         if (img.naturalWidth < 8) img.dispatchEvent(new Event("error"));
-        else img.classList.add("ok");
+        else {
+          img.classList.toggle("glyph", img.src.startsWith(ICON_BASE));
+          img.classList.add("ok");
+        }
       });
     });
 
