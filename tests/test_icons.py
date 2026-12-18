@@ -64,6 +64,7 @@ async def test_falls_back_to_icon_service(hass: HomeAssistant, aioclient_mock) -
     manager.stores.add("PLUS")
     await manager.async_update()
     assert manager.urls()["plus"].startswith("/bonusscanner_icons/plus.png?v=")
+    assert (manager.directory / "plus.png").read_bytes() == png(64)
 
 
 async def test_icon_view(hass: HomeAssistant, hass_client_no_auth) -> None:

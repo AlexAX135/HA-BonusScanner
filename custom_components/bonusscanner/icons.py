@@ -37,7 +37,7 @@ RETRY_FAILED_AFTER = 24 * 3600
 MAX_BYTES = 1_000_000
 MIN_PIXELS = 32
 # Verhoog bij een betere zoekmethode: eerder mislukte winkels worden dan meteen opnieuw geprobeerd.
-INDEX_VERSION = 2
+INDEX_VERSION = 3
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,image/svg+xml,image/*;q=0.9,*/*;q=0.8",
@@ -179,6 +179,7 @@ class IconManager:
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("Homepage %s niet bereikbaar: %s", site, err)
 
+        small: tuple[bytes, str] | None = None
         for url in [*icon_candidates(html, base), *fallback_icon_urls(site)]:
             try:
                 async with asyncio.timeout(20), session.get(url, headers=HEADERS) as resp:
@@ -208,9 +209,12 @@ class IconManager:
             if content_type != "image/svg+xml":
                 width = bitmap_size(content)
                 if width is not None and width < MIN_PIXELS:
+                    # Klein icoon alleen bewaren als niets beters gevonden wordt.
+                    if small is None and width >= 16:
+                        small = (content, EXTENSIONS[content_type])
                     continue
             return content, EXTENSIONS[content_type]
-        return None
+        return small
 
     async def async_update(self, force: bool = False, retry_failed: bool = False) -> None:
         """Haal ontbrekende of verouderde iconen op."""
