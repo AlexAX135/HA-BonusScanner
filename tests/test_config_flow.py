@@ -147,7 +147,21 @@ async def test_setup_sensors_panel_ws_and_options(
     data = msg["result"]["entries"][0]
     assert len(data["keyword_hits"]) == 2
     assert len(data["list_hits"]) == 1
-    assert msg["result"]["version"] == "0.3.0"
+    assert msg["result"]["version"] == "0.4.0"
+
+    # Vaste zoektermen wijzigen vanuit het paneel.
+    await client.send_json_auto_id(
+        {"type": f"{DOMAIN}/set_keywords", "entry_id": entry.entry_id, "keywords": ["Pepsi", " "]}
+    )
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert entry.options[CONF_KEYWORDS] == ["pepsi"]
+    assert msg["result"]["entries"][0]["keywords"] == ["pepsi"]
+    assert hass.states.get("sensor.bonusscanner_fixed_search_terms").state == "1"
+    await client.send_json_auto_id(
+        {"type": f"{DOMAIN}/set_keywords", "entry_id": "onbekend", "keywords": []}
+    )
+    assert not (await client.receive_json())["success"]
 
     # Boodschappenlijst verandert: opnieuw zoeken zonder de bron op te halen.
     calls = aioclient_mock.call_count

@@ -161,6 +161,10 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
             return
         self.async_set_updated_data(await self._async_build(self._source))
 
+    async def async_rematch_now(self) -> None:
+        """Zoek direct opnieuw in de al opgehaalde bron (na gewijzigde zoektermen)."""
+        await self._async_rematch()
+
     async def _async_update_data(self) -> BonusscannerData:
         url = self.config_entry.data.get(CONF_URL, DEFAULT_URL)
         try:

@@ -13,12 +13,14 @@ from homeassistant.loader import async_get_integration
 
 from .const import CONF_KEYWORDS, CONF_STORES, CONF_TODO_ENTITIES, CONF_WEEK, DOMAIN
 from .coordinator import BonusscannerConfigEntry
+from .matching import clean_keywords
 
 
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_deals)
     websocket_api.async_register_command(hass, ws_refresh)
+    websocket_api.async_register_command(hass, ws_set_keywords)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[BonusscannerConfigEntry]:
@@ -74,4 +76,28 @@ async def ws_refresh(
     """Haal de bron opnieuw op en geef de nieuwe treffers terug."""
     for entry in _loaded_entries(hass):
         await entry.runtime_data.async_refresh()
+    connection.send_result(msg["id"], await _result(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set_keywords",
+        vol.Required("entry_id"): str,
+        vol.Required("keywords"): [str],
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_keywords(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Vaste zoektermen wijzigen vanuit het paneel."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_found", "Integratie niet gevonden of niet geladen")
+        return
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_KEYWORDS: clean_keywords(msg["keywords"])}
+    )
+    await entry.runtime_data.async_rematch_now()
     connection.send_result(msg["id"], await _result(hass))

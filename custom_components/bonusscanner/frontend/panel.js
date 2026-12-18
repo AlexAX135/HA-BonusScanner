@@ -193,6 +193,15 @@ class BonusscannerPanel extends HTMLElement {
     }
   }
 
+  async _setKeywords(entryId, keywords) {
+    try {
+      this._data = await this._hass.callWS({ type: "bonusscanner/set_keywords", entry_id: entryId, keywords });
+      this._render();
+    } catch (err) {
+      this._toast(`Opslaan mislukt: ${err?.message || err}`);
+    }
+  }
+
   _toast(message) {
     this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
   }
@@ -263,7 +272,7 @@ class BonusscannerPanel extends HTMLElement {
     if (this._tab === "list" && !entry.todo_entities.length) {
       body = `<p class="empty">Kies eerst een of meer boodschappenlijsten via <i>Instellingen → Apparaten &amp; diensten → HA BonusScanner → Configureren</i>.</p>`;
     } else if (this._tab === "keyword" && !entry.keywords.length) {
-      body = `<p class="empty">Nog geen vaste zoektermen ingesteld. Voeg ze toe via <i>Configureren</i> bij de integratie.</p>`;
+      body = `<p class="empty">Nog geen vaste zoektermen. Voeg er hierboven een toe, bijvoorbeeld <i>koffie</i>.</p>`;
     } else if (!hits.length) {
       body = `<p class="empty">Geen aanbiedingen gevonden${this._store ? ` bij ${esc(this._store)}` : ""}.</p>`;
     } else {
@@ -273,9 +282,20 @@ class BonusscannerPanel extends HTMLElement {
       if (now.length) body += `<h2 class="section">Nu geldig <span class="count">${now.length}</span></h2>${this._renderGroup(now, entry)}`;
       if (later.length) body += `<h2 class="section">Binnenkort <span class="count">${later.length}</span></h2>${this._renderGroup(later, entry)}`;
     }
+    const admin = this._hass?.user?.is_admin;
     const terms =
       this._tab === "keyword"
-        ? entry.keywords.map((k) => `<span class="chip static">${esc(k)}</span>`).join("")
+        ? entry.keywords
+            .map(
+              (k) =>
+                `<span class="chip static term">${esc(k)}${
+                  admin ? `<button class="remove-term" title="Verwijderen" data-entry="${esc(entry.entry_id)}" data-term="${esc(k)}">×</button>` : ""
+                }</span>`
+            )
+            .join("") +
+          (admin
+            ? `<form class="add-term" data-entry="${esc(entry.entry_id)}"><input name="term" placeholder="Zoekterm toevoegen…" autocomplete="off"><button type="submit">Toevoegen</button></form>`
+            : "")
         : entry.todo_entities.map((id) => `<span class="chip static">${esc(this._name(id))}</span>`).join("");
     const failed = entry.failed_stores.length
       ? `<p class="warn">Niet gelukt bij de laatste update: ${esc(entry.failed_stores.join(", "))}</p>`
@@ -286,7 +306,7 @@ class BonusscannerPanel extends HTMLElement {
         <div class="terms"><span class="label">${this._tab === "keyword" ? "Zoektermen:" : "Lijsten:"}</span>${terms}</div>
         ${failed}
         ${body}
-        <p class="foot">Versie ${esc(this._data?.version || "?")} · bron bijgewerkt: ${esc(entry.generated || "onbekend")} · winkels: ${esc(entry.stores.length ? entry.stores.join(", ") : "alle")}</p>
+        <p class="foot">${this._data?.version ? `Versie ${esc(this._data.version)}` : "Herstart Home Assistant om de nieuwe versie te laden"} · bron bijgewerkt: ${esc(entry.generated || "onbekend")} · winkels: ${esc(entry.stores.length ? entry.stores.join(", ") : "alle")}</p>
       </section>`;
   }
 
@@ -330,6 +350,12 @@ class BonusscannerPanel extends HTMLElement {
         .chip.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
         .chip.static { cursor: default; background: var(--secondary-background-color); padding-left: 10px; }
         .terms { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        .term { gap: 4px; padding-right: 4px; }
+        .remove-term { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; border-radius: 50%; }
+        .remove-term:hover { color: var(--error-color, #db4437); }
+        .add-term { display: inline-flex; gap: 4px; }
+        .add-term input { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 16px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; width: 170px; }
+        .add-term button { font: inherit; font-size: 13px; border: none; border-radius: 16px; padding: 3px 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; }
         .label { font-size: 13px; color: var(--secondary-text-color); align-self: center; }
         select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; }
         .target { margin-left: auto; font-size: 13px; color: var(--secondary-text-color); display: flex; gap: 6px; align-items: center; }
@@ -422,6 +448,20 @@ class BonusscannerPanel extends HTMLElement {
       newSearch.setSelectionRange(caret, caret);
     }
     newSearch.addEventListener("input", (ev) => { this._query = ev.target.value; this._render(); });
+    root.querySelectorAll(".remove-term").forEach((b) =>
+      b.addEventListener("click", () => {
+        const entry = entries.find((e) => e.entry_id === b.dataset.entry);
+        if (entry) this._setKeywords(entry.entry_id, entry.keywords.filter((k) => k !== b.dataset.term));
+      })
+    );
+    root.querySelectorAll(".add-term").forEach((form) =>
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const entry = entries.find((e) => e.entry_id === form.dataset.entry);
+        const value = form.elements.term.value.trim();
+        if (entry && value) this._setKeywords(entry.entry_id, [...entry.keywords, value]);
+      })
+    );
     root.querySelector(".refresh")?.addEventListener("click", () => this._load(true));
     root.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
     root.querySelectorAll(".chip[data-store]").forEach((b) => b.addEventListener("click", () => { this._store = b.dataset.store; this._render(); }));
