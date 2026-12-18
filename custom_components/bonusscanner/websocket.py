@@ -22,7 +22,7 @@ from .const import (
     WEEK_OPTIONS,
 )
 from .coordinator import BonusscannerConfigEntry, BonusscannerError, async_fetch_payload
-from .icons import async_icon_urls
+from .icons import async_icon_urls, async_retry_missing_icons
 from .matching import clean_keywords
 
 
@@ -59,6 +59,8 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "failed_stores": data.source.failed_stores if data else [],
         "keyword_hits": data.keyword_hits if data else [],
         "list_hits": data.list_hits if data else [],
+        "hidden_keyword_hits": data.hidden_keyword_hits if data else 0,
+        "hidden_list_hits": data.hidden_list_hits if data else 0,
         "last_update_success": coordinator.last_update_success,
     }
 
@@ -89,6 +91,7 @@ async def ws_refresh(
     """Haal de bron opnieuw op en geef de nieuwe treffers terug."""
     for entry in _loaded_entries(hass):
         await entry.runtime_data.async_refresh()
+    await async_retry_missing_icons(hass)
     connection.send_result(msg["id"], await _result(hass))
 
 

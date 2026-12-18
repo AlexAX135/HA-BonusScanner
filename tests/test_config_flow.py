@@ -137,7 +137,8 @@ async def test_setup_sensors_panel_ws_and_options(
     data = msg["result"]["entries"][0]
     assert len(data["keyword_hits"]) == 2
     assert len(data["list_hits"]) == 1
-    assert msg["result"]["version"] == "0.5.0"
+    assert data["hidden_list_hits"] == 1  # Pepsi Max is pas volgende week
+    assert msg["result"]["version"] == "0.5.1"
     assert "icons" in msg["result"]
 
     # Vaste zoektermen wijzigen vanuit het paneel.

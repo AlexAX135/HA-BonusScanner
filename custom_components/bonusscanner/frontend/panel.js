@@ -218,6 +218,10 @@ class BonusscannerPanel extends HTMLElement {
         <button class="chip ${this._store ? "" : "active"}" data-store="">Alle winkels</button>
         ${stores.map((s) => `<button class="chip ${this._store === s ? "active" : ""}" data-store="${esc(s)}">${logoHtml(s, 20, icons)}${esc(s)}</button>`).join("")}
       </div>
+      ${(() => {
+        const hidden = this._view === "list" ? entry.hidden_list_hits : entry.hidden_keyword_hits;
+        return hidden ? `<p class="hint"><ha-icon icon="mdi:filter-outline"></ha-icon>${hidden} ${hidden === 1 ? "treffer valt" : "treffers vallen"} weg door je week- of winkelinstelling. <button class="link go-settings">Instellingen</button></p>` : "";
+      })()}
       ${entry.failed_stores.length ? `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Niet bijgewerkt bij de laatste update: ${esc(entry.failed_stores.join(", "))}</p>` : ""}
       ${body}`;
   }
@@ -232,7 +236,7 @@ class BonusscannerPanel extends HTMLElement {
     return `
       <section class="card">
         <h3><ha-icon icon="mdi:tag-search-outline"></ha-icon>Vaste zoektermen</h3>
-        <p class="muted">Producten die altijd gezocht worden. Elk woord moet het begin van een woord in de titel zijn: <i>koffie</i> vindt ook <i>koffiebonen</i>.</p>
+        <p class="muted">Producten die altijd gezocht worden. Woorden van 4 of meer letters worden ook binnen samenstellingen gevonden: <i>bonen</i> vindt <i>koffiebonen</i>.</p>
         ${this._termsEditor(entry)}
       </section>
       <section class="card">
@@ -364,6 +368,7 @@ max_items: 5</pre>
         .on-list { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--success-color, #43a047); }
         .empty-state { text-align: center; padding: 48px 16px; color: var(--secondary-text-color); }
         .empty-state ha-icon { --mdc-icon-size: 48px; opacity: .6; }
+        .hint { display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 13px; margin: 4px 0; }
         .warn { display: flex; align-items: center; gap: 6px; color: var(--warning-color, #ffa600); font-size: 13px; }
         .muted { color: var(--secondary-text-color); font-size: 14px; margin: 4px 0 12px; }
         .small { font-size: 12px; margin-bottom: 0; }
@@ -419,7 +424,7 @@ max_items: 5</pre>
       this._render();
     });
     $$(".tab").forEach((b) => b.addEventListener("click", () => { this._view = b.dataset.view; this._store = ""; this._render(); }));
-    root.querySelector(".go-settings")?.addEventListener("click", () => { this._view = "settings"; this._render(); });
+    $$(".go-settings").forEach((b) => b.addEventListener("click", () => { this._view = "settings"; this._render(); }));
 
     const search = root.querySelector(".search");
     if (search) {

@@ -18,6 +18,8 @@ async def test_downloads_svg_icon(hass: HomeAssistant, aioclient_mock) -> None:
     aioclient_mock.get("https://www.jumbo.com/evil.svg", content=EVIL, headers={"Content-Type": "image/svg+xml"})
     aioclient_mock.get("https://www.jumbo.com/apple-touch-icon.png", status=404)
     aioclient_mock.get("https://www.jumbo.com/favicon.svg", status=404)
+    aioclient_mock.get("https://www.google.com/s2/favicons?domain=jumbo.com&sz=256", status=404)
+    aioclient_mock.get("https://icons.duckduckgo.com/ip3/jumbo.com.ico", status=404)
 
     manager = IconManager(hass)
     await manager.async_load()
@@ -33,3 +35,32 @@ async def test_downloads_svg_icon(hass: HomeAssistant, aioclient_mock) -> None:
     calls = aioclient_mock.call_count
     await manager.async_update()
     assert aioclient_mock.call_count == calls
+
+
+async def test_falls_back_to_icon_service(hass: HomeAssistant, aioclient_mock) -> None:
+    import struct
+
+    def png(width: int) -> bytes:
+        return b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + struct.pack(">II", width, width) + b"\x00" * 200
+
+    aioclient_mock.get("https://www.plus.nl/", status=403)
+    aioclient_mock.get("https://www.plus.nl/apple-touch-icon.png", status=403)
+    aioclient_mock.get("https://www.plus.nl/favicon.svg", status=403)
+    aioclient_mock.get(
+        "https://www.google.com/s2/favicons?domain=plus.nl&sz=256",
+        content=png(16),
+        headers={"Content-Type": "image/png"},
+    )
+    aioclient_mock.get(
+        "https://icons.duckduckgo.com/ip3/plus.nl.ico",
+        content=png(64),
+        headers={"Content-Type": "image/png"},
+    )
+
+    manager = IconManager(hass)
+    await manager.async_load()
+    # Eerder mislukt met de oude methode: wordt meteen opnieuw geprobeerd.
+    manager.index["plus"] = {"checked": 9_999_999_999}
+    manager.stores.add("PLUS")
+    await manager.async_update()
+    assert manager.urls()["plus"].startswith("/bonusscanner_icons/plus.png?v=")

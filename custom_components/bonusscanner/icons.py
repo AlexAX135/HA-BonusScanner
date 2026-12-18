@@ -16,7 +16,8 @@ from pathlib import Path
 import re
 import time
 from typing import Any
-from urllib.parse import urljoin
+import struct
+from urllib.parse import urljoin, urlparse
 
 import aiohttp
 
@@ -33,6 +34,9 @@ DATA_ICONS = f"{DOMAIN}_icons"
 REFRESH_AFTER = 7 * 24 * 3600
 RETRY_FAILED_AFTER = 24 * 3600
 MAX_BYTES = 1_000_000
+MIN_PIXELS = 32
+# Verhoog bij een betere zoekmethode: eerder mislukte winkels worden dan meteen opnieuw geprobeerd.
+INDEX_VERSION = 2
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,image/svg+xml,image/*;q=0.9,*/*;q=0.8",
@@ -49,6 +53,27 @@ EXTENSIONS = {
     "image/webp": "webp",
     "image/jpeg": "jpg",
 }
+
+
+def bitmap_size(content: bytes) -> int | None:
+    """Breedte van een PNG of ICO (grootste plaatje), anders None."""
+    if content[:8] == b"\x89PNG\r\n\x1a\n" and len(content) >= 24:
+        return struct.unpack(">I", content[16:20])[0]
+    if content[:4] == b"\x00\x00\x01\x00" and len(content) >= 6:
+        count = struct.unpack("<H", content[4:6])[0]
+        widths = [content[6 + 16 * i] or 256 for i in range(count) if len(content) >= 7 + 16 * i]
+        return max(widths, default=None)
+    return None
+
+
+def fallback_icon_urls(site: str) -> list[str]:
+    """Iconendiensten voor sites die hun icoon niet aan ons geven (bijv. door botbescherming)."""
+    host = urlparse(site).hostname or ""
+    bare = host.removeprefix("www.")
+    return [
+        f"https://www.google.com/s2/favicons?domain={bare}&sz=256",
+        f"https://icons.duckduckgo.com/ip3/{bare}.ico",
+    ]
 
 
 def store_slug(name: str) -> str:
@@ -153,7 +178,7 @@ class IconManager:
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("Homepage %s niet bereikbaar: %s", site, err)
 
-        for url in icon_candidates(html, base):
+        for url in [*icon_candidates(html, base), *fallback_icon_urls(site)]:
             try:
                 async with asyncio.timeout(20), session.get(url, headers=HEADERS) as resp:
                     if resp.status != 200:
@@ -179,10 +204,14 @@ class IconManager:
                 b"<svg" not in content[:2048].lower() or _UNSAFE_SVG.search(content)
             ):
                 continue
+            if content_type != "image/svg+xml":
+                width = bitmap_size(content)
+                if width is not None and width < MIN_PIXELS:
+                    continue
             return content, EXTENSIONS[content_type]
         return None
 
-    async def async_update(self, force: bool = False) -> None:
+    async def async_update(self, force: bool = False, retry_failed: bool = False) -> None:
         """Haal ontbrekende of verouderde iconen op."""
         async with self._lock:
             now = time.time()
@@ -194,18 +223,31 @@ class IconManager:
                 slug = store_slug(store)
                 info = self.index.get(slug, {})
                 age = now - info.get("checked", 0)
-                if not force and age < (REFRESH_AFTER if info.get("file") else RETRY_FAILED_AFTER):
+                missing = not info.get("file")
+                outdated_method = missing and info.get("v") != INDEX_VERSION
+                if (
+                    not force
+                    and not outdated_method
+                    and not (retry_failed and missing)
+                    and age < (RETRY_FAILED_AFTER if missing else REFRESH_AFTER)
+                ):
                     continue
                 result = await self._async_fetch_icon(site)
                 if result is None:
                     _LOGGER.debug("Geen bruikbaar icoon gevonden voor %s", store)
-                    info = {**info, "checked": now}
+                    info = {**info, "checked": now, "v": INDEX_VERSION}
                     filename = None
                     content = None
                 else:
                     content, ext = result
                     filename = f"{slug}.{ext}"
-                    info = {"file": filename, "fetched": now, "checked": now, "site": site}
+                    info = {
+                        "file": filename,
+                        "fetched": now,
+                        "checked": now,
+                        "site": site,
+                        "v": INDEX_VERSION,
+                    }
                 self.index[slug] = info
                 await self.hass.async_add_executor_job(self._save, filename, content)
                 changed = True
@@ -240,3 +282,10 @@ async def async_setup_icons(hass: HomeAssistant, stores: list[str]) -> IconManag
 def async_icon_urls(hass: HomeAssistant) -> dict[str, str]:
     manager: IconManager | None = hass.data.get(DATA_ICONS)
     return manager.urls() if manager else {}
+
+
+async def async_retry_missing_icons(hass: HomeAssistant) -> None:
+    """Probeer ontbrekende iconen direct opnieuw (knop Vernieuwen)."""
+    manager: IconManager | None = hass.data.get(DATA_ICONS)
+    if manager is not None:
+        await manager.async_update(retry_failed=True)

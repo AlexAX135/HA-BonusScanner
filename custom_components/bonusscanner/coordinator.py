@@ -30,6 +30,7 @@ from .const import (
     DEFAULT_URL,
     DOMAIN,
     REQUEST_TIMEOUT,
+    WEEK_BOTH,
     WEEK_THIS,
 )
 from .matching import Source, keyword_terms, list_terms, match_deals, parse_source
@@ -50,6 +51,9 @@ class BonusscannerData:
     source: Source
     keyword_hits: list[dict[str, Any]] = field(default_factory=list)
     list_hits: list[dict[str, Any]] = field(default_factory=list)
+    # Treffers die alleen door de week- of winkelfilter wegvallen.
+    hidden_keyword_hits: int = 0
+    hidden_list_hits: int = 0
 
 
 async def async_fetch_payload(hass: HomeAssistant, url: str) -> dict[str, Any]:
@@ -166,12 +170,18 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
         items = await self._async_list_items()
 
         def _match() -> BonusscannerData:
+            kw_terms = keyword_terms(options.get(CONF_KEYWORDS, []))
+            li_terms = list_terms(items)
+            keyword_hits = match_deals(source, kw_terms, stores, week)
+            list_hits = match_deals(source, li_terms, stores, week)
             return BonusscannerData(
                 source=source,
-                keyword_hits=match_deals(
-                    source, keyword_terms(options.get(CONF_KEYWORDS, [])), stores, week
-                ),
-                list_hits=match_deals(source, list_terms(items), stores, week),
+                keyword_hits=keyword_hits,
+                list_hits=list_hits,
+                hidden_keyword_hits=len(match_deals(source, kw_terms, [], WEEK_BOTH))
+                - len(keyword_hits),
+                hidden_list_hits=len(match_deals(source, li_terms, [], WEEK_BOTH))
+                - len(list_hits),
             )
 
         return await self.hass.async_add_executor_job(_match)

@@ -36,6 +36,11 @@ def test_word_prefix_matching():
     assert term_matches(["koffie"], words("Douwe Egberts koffiebonen"))
     assert not term_matches(["ei"], words("Zeilen en touw"))
     assert term_matches(["ei"], words("Scharrel eieren 10 st"))
+    assert term_matches(["bonen"], words("Douwe Egberts koffiebonen"))
+    assert term_matches(["melk"], words("Chocomel chocolademelk"))
+    assert not term_matches(["ham"], words("Champignons"))
+    assert term_matches(["pepsi", "max"], words("PepsiMax 6-pack"))
+    assert not term_matches(["pepsi", "max"], words("Pepsi Regular"))
 
 
 def test_parse_source(payload):

@@ -61,14 +61,30 @@ def item_to_term(summary: str) -> str:
     return normalize(_LEADING_QTY.sub("", summary or ""))
 
 
-def term_matches(term_words: list[str], title_words: list[str]) -> bool:
-    """Elk woord van de zoekterm moet het begin van een woord in de titel zijn.
+# Vanaf deze lengte mag een zoekwoord ook midden in een woord staan, zodat
+# Nederlandse samenstellingen werken ("bonen" in "koffiebonen"). Kortere woorden
+# moeten aan het begin staan, anders vindt "ei" ook "zeilen".
+MIN_INFIX_LEN = 4
 
-    "koffie" matcht "koffiebonen", maar "ei" matcht niet "zeilen".
+
+def _word_matches(word: str, title_words: list[str]) -> bool:
+    if len(word) >= MIN_INFIX_LEN:
+        return any(word in tw for tw in title_words)
+    return any(tw.startswith(word) for tw in title_words)
+
+
+def term_matches(term_words: list[str], title_words: list[str]) -> bool:
+    """Elk woord van de zoekterm moet in de titel voorkomen.
+
+    "koffie" vindt "koffiebonen", "bonen" vindt "koffiebonen", "ei" vindt "eieren"
+    maar niet "zeilen". "pepsi max" vindt ook "PepsiMax".
     """
-    return bool(term_words) and all(
-        any(tw.startswith(w) for tw in title_words) for w in term_words
-    )
+    if not term_words:
+        return False
+    if all(_word_matches(w, title_words) for w in term_words):
+        return True
+    joined = "".join(term_words)
+    return len(term_words) > 1 and len(joined) >= MIN_INFIX_LEN and joined in "".join(title_words)
 
 
 @dataclass

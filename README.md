@@ -31,9 +31,9 @@ Je geeft alleen een naam en de bron op (standaard `https://siebekoo.github.io/bo
 heb je de Bonusscanner-repo geforkt, vul dan je eigen URL in). Al het andere stel je in via het
 paneel **BonusScanner** in de zijbalk, tabblad *Instellingen*:
 
-- **Vaste zoektermen**, bv. `koffie`, `pepsi max`. Hoofdletters en accenten maken niet uit. Elk woord
-  moet het begin van een woord in de titel zijn (`koffie` vindt `koffiebonen`, `ei` vindt `eieren` maar
-  niet `zeilen`).
+- **Vaste zoektermen**, bv. `koffie`, `pepsi max`. Hoofdletters en accenten maken niet uit. Elk woord moet in de titel
+  voorkomen; woorden van 4+ letters ook midden in een woord (`bonen` vindt `koffiebonen`), kortere
+  alleen aan het begin (`ei` vindt `eieren` maar niet `zeilen`).
 - **Boodschappenlijsten**: vink je to-do-lijsten aan. Een aantal vooraan een item (`2 melk`, `3x pepsi`)
   wordt genegeerd.
 - **Winkels die meedoen**: vink aan welke winkels je wilt zien.
