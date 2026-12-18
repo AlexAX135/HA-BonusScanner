@@ -71,10 +71,10 @@ Treffers op je boodschappenlijst staan bovenaan, daarna wat het eerst afloopt.
 
 ## Paneel in de zijbalk
 
-Na het instellen (en een herstart na installatie of update) verschijnt **BonusScanner** in de zijbalk, met twee tabbladen (vaste
-zoektermen en boodschappenlijst), een zoekveld, filterknoppen per winkel en een knop *Vernieuwen*.
-Vaste zoektermen voeg je direct in het paneel toe of haal je weg met ×, zonder naar Configureren
-te gaan (alleen voor beheerders).
+Na het instellen (en een herstart na installatie of update) verschijnt **BonusScanner** in de zijbalk,
+met overzichtstegels, de tabbladen *Aanbiedingen*, *Boodschappenlijst* en *Instellingen*, een zoekveld,
+filterknoppen per winkel en een knop *Vernieuwen*. Vaste zoektermen voeg je ook direct op het tabblad
+*Aanbiedingen* toe of haal je weg met × (alleen voor beheerders).
 Met *Op lijst* zet je een aanbieding op een to-do-lijst: standaard op de lijst van die winkel
 (`todo.albert_heijn`, `todo.lidl`, ...), of op een lijst die je bovenin kiest. Het aantal en de
 winkel komen in de omschrijving, bv. `1× · Albert Heijn · 1+1 gratis · t/m 2026-12-21`.
