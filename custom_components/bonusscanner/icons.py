@@ -20,8 +20,9 @@ import struct
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
+from aiohttp import web
 
-from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
@@ -255,6 +256,39 @@ class IconManager:
                 _LOGGER.debug("Winkeliconen bijgewerkt: %s", list(self.urls()))
 
 
+CONTENT_TYPES = {"svg": "image/svg+xml", "png": "image/png", "ico": "image/x-icon", "webp": "image/webp", "jpg": "image/jpeg"}
+
+
+class IconView(HomeAssistantView):
+    """Vaste URL per winkel (/api/bonusscanner/icon/<slug>), ongeacht het bestandstype.
+
+    Zo kunnen paneel en dashboardkaart het icoon altijd vinden, ook als hun
+    gegevens van vóór de download zijn. Zonder login, net als andere afbeeldingen.
+    """
+
+    url = "/api/bonusscanner/icon/{slug}"
+    name = "api:bonusscanner:icon"
+    requires_auth = False
+
+    def __init__(self, manager: IconManager) -> None:
+        self.manager = manager
+
+    async def get(self, request: web.Request, slug: str) -> web.StreamResponse:
+        info = self.manager.index.get(slug) if _SLUG_OK.fullmatch(slug) else None
+        filename = info.get("file") if info else None
+        if not filename:
+            return web.Response(status=404)
+        path = self.manager.directory / filename
+        ext = filename.rsplit(".", 1)[-1]
+        return web.FileResponse(
+            path,
+            headers={"Content-Type": CONTENT_TYPES.get(ext, "application/octet-stream"), "Cache-Control": "max-age=3600"},
+        )
+
+
+_SLUG_OK = re.compile(r"[0-9a-z_]{1,40}")
+
+
 async def async_setup_icons(hass: HomeAssistant, stores: list[str]) -> IconManager:
     """Start (één keer) de iconenbeheerder en voeg winkels toe."""
     manager: IconManager | None = hass.data.get(DATA_ICONS)
@@ -265,6 +299,7 @@ async def async_setup_icons(hass: HomeAssistant, stores: list[str]) -> IconManag
         await hass.http.async_register_static_paths(
             [StaticPathConfig(ICONS_URL, str(manager.directory), cache_headers=False)]
         )
+        hass.http.register_view(IconView(manager))
         async_track_time_interval(
             hass,
             lambda _now: hass.async_create_background_task(

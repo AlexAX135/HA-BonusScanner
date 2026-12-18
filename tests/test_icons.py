@@ -64,3 +64,26 @@ async def test_falls_back_to_icon_service(hass: HomeAssistant, aioclient_mock) -
     manager.stores.add("PLUS")
     await manager.async_update()
     assert manager.urls()["plus"].startswith("/bonusscanner_icons/plus.png?v=")
+
+
+async def test_icon_view(hass: HomeAssistant, hass_client_no_auth) -> None:
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.bonusscanner.icons import async_setup_icons
+
+    from unittest.mock import patch
+
+    assert await async_setup_component(hass, "http", {})
+    with patch("custom_components.bonusscanner.icons.IconManager.async_update"):
+        manager = await async_setup_icons(hass, ["Lidl"])
+    manager.directory.mkdir(parents=True, exist_ok=True)
+    (manager.directory / "lidl.svg").write_bytes(SVG)
+    manager.index["lidl"] = {"file": "lidl.svg", "fetched": 1}
+
+    client = await hass_client_no_auth()
+    resp = await client.get("/api/bonusscanner/icon/lidl")
+    assert resp.status == 200
+    assert resp.headers["Content-Type"] == "image/svg+xml"
+    assert await resp.read() == SVG
+    assert (await client.get("/api/bonusscanner/icon/jumbo")).status == 404
+    assert (await client.get("/api/bonusscanner/icon/..%2Findex")).status in (400, 404)

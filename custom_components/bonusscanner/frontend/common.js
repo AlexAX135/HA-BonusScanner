@@ -56,7 +56,8 @@ export const logoHtml = (name, size = 32, icons = {}) => {
   const phu = info.phu && hasPhu() ? info.phu : null;
   const sources = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
   if (!phu) {
-    if (icons[slug]) sources.push(icons[slug]);
+    // Vaste URL werkt ook als de iconenlijst van vóór de download is.
+    sources.push(icons[slug] || `/api/bonusscanner/icon/${slug}`);
     if (info.bundled) sources.push(`${ICON_BASE}${info.bundled}.svg`);
   }
   const base = phu
