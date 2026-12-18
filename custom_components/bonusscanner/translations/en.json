@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up source",
+        "description": "By default the public Bonusscanner feed is used. If you run your own fork, enter your own deals.json URL.",
+        "data": {
+          "name": "Name",
+          "url": "deals.json URL"
+        }
+      },
+      "filters": {
+        "title": "What are you looking for?",
+        "data": {
+          "keywords": "Keywords",
+          "stores": "Stores",
+          "week": "Week"
+        },
+        "data_description": {
+          "keywords": "One keyword per line, e.g. 'coffee' or 'pepsi max'. All words must appear in the title.",
+          "stores": "Leave empty for all stores.",
+          "week": "Which week of offers to show."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot fetch or read the source.",
+      "no_keywords": "Enter at least one keyword."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Change filters",
+        "data": {
+          "keywords": "Keywords",
+          "stores": "Stores",
+          "week": "Week"
+        },
+        "data_description": {
+          "keywords": "One keyword per line, e.g. 'coffee' or 'pepsi max'. All words must appear in the title.",
+          "stores": "Leave empty for all stores.",
+          "week": "Which week of offers to show."
+        }
+      }
+    },
+    "error": {
+      "no_keywords": "Enter at least one keyword."
+    }
+  },
+  "selector": {
+    "week": {
+      "options": {
+        "deze": "This week",
+        "volgende": "Next week",
+        "beide": "Both"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "matches": {
+        "name": "Matches",
+        "unit_of_measurement": "offers"
+      },
+      "source_updated": {
+        "name": "Source updated"
+      }
+    }
+  }
+}

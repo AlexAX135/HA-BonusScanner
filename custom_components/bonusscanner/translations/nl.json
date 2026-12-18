@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bron instellen",
+        "description": "Standaard wordt de openbare Bonusscanner-bron gebruikt. Heb je een eigen fork, vul dan je eigen deals.json-URL in.",
+        "data": {
+          "name": "Naam",
+          "url": "URL van deals.json"
+        }
+      },
+      "filters": {
+        "title": "Waar zoek je naar?",
+        "data": {
+          "keywords": "Zoekwoorden",
+          "stores": "Winkels",
+          "week": "Week"
+        },
+        "data_description": {
+          "keywords": "Eén zoekwoord per regel, bijvoorbeeld 'koffie' of 'pepsi max'. Alle woorden moeten in de titel staan.",
+          "stores": "Laat leeg voor alle winkels.",
+          "week": "Welke week aan aanbiedingen je wilt zien."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kan de bron niet ophalen of lezen.",
+      "no_keywords": "Vul minstens één zoekwoord in."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Filters aanpassen",
+        "data": {
+          "keywords": "Zoekwoorden",
+          "stores": "Winkels",
+          "week": "Week"
+        },
+        "data_description": {
+          "keywords": "Eén zoekwoord per regel, bijvoorbeeld 'koffie' of 'pepsi max'. Alle woorden moeten in de titel staan.",
+          "stores": "Laat leeg voor alle winkels.",
+          "week": "Welke week aan aanbiedingen je wilt zien."
+        }
+      }
+    },
+    "error": {
+      "no_keywords": "Vul minstens één zoekwoord in."
+    }
+  },
+  "selector": {
+    "week": {
+      "options": {
+        "deze": "Deze week",
+        "volgende": "Volgende week",
+        "beide": "Beide"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "matches": {
+        "name": "Treffers",
+        "unit_of_measurement": "aanbiedingen"
+      },
+      "source_updated": {
+        "name": "Bron bijgewerkt"
+      }
+    }
+  }
+}

@@ -1,0 +1,92 @@
+# Bonusscanner Aanbiedingen voor Home Assistant
+
+Custom integration die supermarktaanbiedingen uit [Bonusscanner](https://github.com/Siebekoo/bonusscanner)
+in Home Assistant brengt. Je stelt via de UI zoekwoorden en winkels in; de integratie
+haalt elke 6 uur `deals.json` op, filtert op jouw producten en toont alleen de treffers.
+
+Bonusscanner verzamelt de aanbiedingen van o.a. Albert Heijn, Jumbo, Lidl, Aldi, PLUS,
+Dirk, Hoogvliet, DekaMarkt, Vomar, Spar, Etos, Kruidvat, Action, Gall & Gall en Makro.
+
+## Installeren
+
+**Via Marketplace (HACS)**
+
+1. Ga naar *Instellingen → Marketplace* (of HACS in oudere versies) → menu → *Aangepaste repositories*.
+2. Voeg `https://github.com/AlexAX135/HA-BonusScanner` toe als type *Integratie*.
+3. Installeer **Bonusscanner Aanbiedingen** en herstart Home Assistant.
+
+**Handmatig:** kopieer `custom_components/bonusscanner` naar je `config/custom_components/` en herstart.
+
+## Instellen
+
+*Instellingen → Apparaten & diensten → Integratie toevoegen → Bonusscanner Aanbiedingen*
+
+1. **Naam en bron.** Standaard `https://siebekoo.github.io/bonusscanner/deals.json`.
+   Heb je de Bonusscanner-repo geforkt, vul dan je eigen URL in.
+2. **Filters.**
+   - *Zoekwoorden*: één per regel, bv. `koffie`, `pepsi max`. Hoofdletters en accenten maken
+     niet uit. Bij meerdere woorden moeten ze allemaal in de titel staan.
+   - *Winkels*: leeg = alle winkels.
+   - *Week*: deze week, volgende week of beide.
+
+Filters pas je later aan via **Configureren** bij de integratie. Wil je aparte filters
+(bijvoorbeeld per huisgenoot), voeg de integratie dan nog een keer toe.
+
+## Entiteiten
+
+| Entiteit | Inhoud |
+|---|---|
+| `sensor.<naam>_treffers` | Aantal treffers. Attributen: `deals` (max. 50, met `store`, `title`, `deal_text`, `price_now`, `price_was`, `size`, `valid_from`, `valid_until`, `discount_pct`, `week`, `url`, `keyword`), `per_store`, `failed_stores` |
+| `sensor.<naam>_bron_bijgewerkt` | Wanneer Bonusscanner de data voor het laatst vernieuwde (diagnostisch) |
+
+De volledige bron (~640 KB) wordt nooit als attribuut opgeslagen; alleen de treffers.
+De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
+
+## Voorbeeld: treffers op je to-do-lijst per winkel
+
+Werk je met een lokale to-do-lijst per winkel (`todo.albert_heijn`, `todo.lidl`, ...),
+dan zet deze automatisering nieuwe treffers erop, met aantal en winkel in de omschrijving:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.aanbiedingen_treffers
+actions:
+  - repeat:
+      for_each: "{{ state_attr('sensor.aanbiedingen_treffers', 'deals') or [] }}"
+      sequence:
+        - variables:
+            lijst: "todo.{{ repeat.item.store | slugify }}"
+        - condition: template
+          value_template: "{{ states(lijst) not in ['unknown', 'unavailable'] }}"
+        - action: todo.get_items
+          target:
+            entity_id: "{{ lijst }}"
+          data:
+            status: needs_action
+          response_variable: huidig
+        - condition: template
+          value_template: >
+            {{ repeat.item.title not in (huidig[lijst]['items'] | map(attribute='summary') | list) }}
+        - action: todo.add_item
+          target:
+            entity_id: "{{ lijst }}"
+          data:
+            item: "{{ repeat.item.title }}"
+            description: >
+              1× · {{ repeat.item.store }} · {{ repeat.item.deal_text or 'aanbieding' }}
+              {%- if repeat.item.valid_until %} · t/m {{ repeat.item.valid_until }}{% endif %}
+```
+
+## Ontwikkelen
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```
+
+## Bron en disclaimer
+
+De data komt van het community-project Bonusscanner, dat de websites van winkels scrapet.
+Het kan dus stukgaan als een winkel iets verandert of als het project stopt. Deze
+integratie is niet verbonden aan een van de genoemde winkels.
