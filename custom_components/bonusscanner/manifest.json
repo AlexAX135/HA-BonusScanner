@@ -4,6 +4,9 @@
   "after_dependencies": [
     "todo"
   ],
+  "categories": [
+    "productivity_information"
+  ],
   "codeowners": [
     "@AlexAX135"
   ],
@@ -19,5 +22,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/AlexAX135/HA-BonusScanner/issues",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

@@ -108,3 +108,7 @@ pytest
 De data komt van het community-project Bonusscanner, dat de websites van winkels scrapet.
 Het kan dus stukgaan als een winkel iets verandert of als het project stopt. Deze
 integratie is niet verbonden aan een van de genoemde winkels.
+
+## Licentie
+
+MIT, zie [LICENSE](LICENSE).
