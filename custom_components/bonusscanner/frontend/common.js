@@ -1,4 +1,5 @@
 // Gedeelde helpers voor het BonusScanner-paneel en de dashboardkaart.
+import { BSI_ICONS } from "./iconset.js";
 
 export const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -16,15 +17,14 @@ export const euro = (v) =>
 
 // ---- Winkels en iconen ----
 // Volgorde per winkel: eigen SVG/PNG in /config/www/bonusscanner/ > phu:-icoon van
-// Custom Brand Icons > officieel icoon dat Home Assistant van de site van de winkel
-// heeft gehaald > meegeleverde Simple Icons-SVG (CC0) > gekleurde beginletters.
-const ICON_BASE = new URL("./icons/", import.meta.url).href;
+// Custom Brand Icons > bsi:-icoon uit de eigen iconset > officieel icoon dat Home
+// Assistant van de site van de winkel heeft gehaald > gekleurde beginletters.
 
 export const STORES = {
-  "albert heijn": { color: "#04ace6", bundled: "albert_heijn" },
+  "albert heijn": { color: "#04ace6" },
   jumbo: { color: "#eeb717" },
-  lidl: { color: "#0050aa", phu: "phu:lidl", bundled: "lidl" },
-  aldi: { color: "#2490d7", phu: "phu:aldi-nord", bundled: "aldi" },
+  lidl: { color: "#0050aa", phu: "phu:lidl" },
+  aldi: { color: "#2490d7", phu: "phu:aldi-nord" },
   plus: { color: "#e2001a" },
   dirk: { color: "#d2001e" },
   hoogvliet: { color: "#003d7c" },
@@ -50,15 +50,17 @@ export const initials = (name) =>
 
 const hasPhu = () => Boolean(window.customIconsets?.phu || window.customIcons?.phu);
 
+export const bsiName = (name) => slugify(name).replace(/_/g, "-");
+
 export const logoHtml = (name, size = 32, icons = {}) => {
   const info = storeInfo(name);
   const slug = slugify(name);
-  const phu = info.phu && hasPhu() ? info.phu : null;
+  const bsi = BSI_ICONS[bsiName(name)] ? `bsi:${bsiName(name)}` : null;
+  const phu = info.phu && hasPhu() ? info.phu : bsi;
   const sources = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
   if (!phu) {
     // Vaste URL werkt ook als de iconenlijst van vóór de download is.
     sources.push(icons[slug] || `/api/bonusscanner/icon/${slug}`);
-    if (info.bundled) sources.push(`${ICON_BASE}${info.bundled}.svg`);
   }
   const base = phu
     ? `<ha-icon class="brand" icon="${esc(phu)}"></ha-icon>`
@@ -83,7 +85,6 @@ export const wireLogos = (root) => {
         img.dispatchEvent(new Event("error"));
         return;
       }
-      img.classList.toggle("glyph", img.src.startsWith(ICON_BASE));
       img.classList.add("ok");
     });
   });
@@ -94,7 +95,6 @@ export const LOGO_CSS = `
   .logo .initials { margin: auto; color: #fff; font-weight: 700; letter-spacing: .02em; }
   .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; box-sizing: border-box; padding: 8%; }
   .logo img.ok { display: block; }
-  .logo img.glyph { background: var(--logo-color); padding: 16%; }
   .logo ha-icon.brand { margin: auto; color: #fff; display: flex; }
 `;
 

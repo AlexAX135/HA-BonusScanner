@@ -43,11 +43,12 @@ async def async_register_panel(hass: HomeAssistant) -> None:
 
     version = await hass.async_add_executor_job(_version)
 
-    # Dashboardkaart: automatisch geladen, geen handmatige resource nodig.
+    # Dashboardkaart en bsi:-iconset: automatisch geladen, geen handmatige resource nodig.
     if not hass.data.get(_CARD_KEY):
-        card_url = f"{CARD_URL}?v={version}"
-        frontend.add_extra_js_url(hass, card_url)
-        hass.data[_CARD_KEY] = card_url
+        urls = [f"{CARD_URL}?v={version}", f"{STATIC_URL}/iconset.js?v={version}"]
+        for url in urls:
+            frontend.add_extra_js_url(hass, url)
+        hass.data[_CARD_KEY] = urls
 
     if PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {}):
         return
@@ -70,5 +71,5 @@ def async_unregister_panel(hass: HomeAssistant) -> None:
     """Haal het paneel uit de zijbalk."""
     if PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {}):
         frontend.async_remove_panel(hass, PANEL_URL_PATH)
-    if card_url := hass.data.pop(_CARD_KEY, None):
-        frontend.remove_extra_js_url(hass, card_url)
+    for url in hass.data.pop(_CARD_KEY, None) or []:
+        frontend.remove_extra_js_url(hass, url)
