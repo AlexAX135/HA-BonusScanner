@@ -95,6 +95,7 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
             update_interval=DEFAULT_SCAN_INTERVAL,
         )
         self._source: Source | None = None
+        self.version: str | None = None
         self._unsub_lists: Callable[[], None] | None = None
         self._rematch_debouncer = Debouncer(
             hass,

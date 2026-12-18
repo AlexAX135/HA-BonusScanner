@@ -9,6 +9,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 from .coordinator import BonusscannerConfigEntry, BonusscannerCoordinator
@@ -32,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: BonusscannerConfigEntry) -> bool:
     """Zet een Bonusscanner-entry op."""
     coordinator = BonusscannerCoordinator(hass, entry)
+    coordinator.version = str((await async_get_integration(hass, DOMAIN)).version)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.async_start_list_tracking()

@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant import config_entries
 from homeassistant.components import frontend
 from homeassistant.const import CONF_NAME, CONF_URL
@@ -119,6 +120,9 @@ async def test_setup_sensors_panel_ws_and_options(
     assert state.attributes["unit_of_measurement"] == "offers"
     assert state.attributes["per_store"] == {"Albert Heijn": 1, "PLUS": 1}
 
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    assert device.sw_version == "0.6.1"
+
     lst = hass.states.get("sensor.bonusscanner_shopping_list")
     assert lst.state == "1"  # alleen Pepsi Regular is deze week
     assert lst.attributes["deals"][0]["item"] == "2 pepsi"
@@ -138,7 +142,7 @@ async def test_setup_sensors_panel_ws_and_options(
     assert len(data["keyword_hits"]) == 2
     assert len(data["list_hits"]) == 1
     assert data["hidden_list_hits"] == 1  # Pepsi Max is pas volgende week
-    assert msg["result"]["version"] == "0.6.0"
+    assert msg["result"]["version"] == "0.6.1"
     assert "icons" in msg["result"]
 
     # Vaste zoektermen wijzigen vanuit het paneel.

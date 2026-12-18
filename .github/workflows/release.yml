@@ -1,0 +1,32 @@
+name: Release
+
+# Maakt automatisch een GitHub-release (vX.Y.Z) zodra de versie in
+# manifest.json op main verandert. HACS toont dan het versienummer.
+
+on:
+  push:
+    branches: [main]
+    paths: [custom_components/bonusscanner/manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Versie lezen
+        id: version
+        run: echo "tag=v$(jq -r .version custom_components/bonusscanner/manifest.json)" >> "$GITHUB_OUTPUT"
+      - name: Release maken als die nog niet bestaat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG bestaat al"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi

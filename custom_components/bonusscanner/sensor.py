@@ -62,6 +62,7 @@ class BonusscannerEntity(CoordinatorEntity[BonusscannerCoordinator]):
             manufacturer="BonusScanner",
             entry_type=DeviceEntryType.SERVICE,
             configuration_url="https://github.com/Siebekoo/bonusscanner",
+            sw_version=coordinator.version,
         )
 
 
