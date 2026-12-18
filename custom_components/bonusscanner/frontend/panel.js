@@ -1,4 +1,4 @@
-// Bonusscanner-paneel voor de zijbalk van Home Assistant.
+// BonusScanner-paneel voor de zijbalk van Home Assistant.
 // Vanilla web component, geen build-stap nodig.
 
 const esc = (v) =>
@@ -17,12 +17,89 @@ const euro = (v) =>
 
 const AUTO = "__auto__";
 
+// Winkels: website (voor het icoon) en een kleur voor de terugval met beginletters.
+// Logobestanden zitten bewust niet in de integratie; het icoon komt van de site van de winkel.
+const STORES = {
+  "albert heijn": { domain: "www.ah.nl", color: "#00ade6" },
+  jumbo: { domain: "www.jumbo.com", color: "#eeb717" },
+  lidl: { domain: "www.lidl.nl", color: "#0050aa" },
+  aldi: { domain: "www.aldi.nl", color: "#00005f" },
+  plus: { domain: "www.plus.nl", color: "#e2001a" },
+  dirk: { domain: "www.dirk.nl", color: "#d2001e" },
+  hoogvliet: { domain: "www.hoogvliet.com", color: "#003d7c" },
+  dekamarkt: { domain: "www.dekamarkt.nl", color: "#e30613" },
+  vomar: { domain: "www.vomar.nl", color: "#e2001a" },
+  spar: { domain: "www.spar.nl", color: "#00843d" },
+  etos: { domain: "www.etos.nl", color: "#1d1d6b" },
+  kruidvat: { domain: "www.kruidvat.nl", color: "#e30613" },
+  action: { domain: "www.action.com", color: "#0071ce" },
+  "gall & gall": { domain: "www.gall.nl", color: "#7b1e3a" },
+  makro: { domain: "www.makro.nl", color: "#003e7e" },
+};
+
+const storeInfo = (name) => STORES[String(name || "").toLowerCase()] || { domain: null, color: "#757575" };
+
+const initials = (name) =>
+  String(name || "?")
+    .split(/[\s&]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
+// Volgorde van pogingen: eigen bestand in /config/www/bonusscanner/, dan de site van de winkel.
+const logoSources = (name) => {
+  const slug = slugify(name);
+  const { domain } = storeInfo(name);
+  const list = [`/local/bonusscanner/${slug}.png`, `/local/bonusscanner/${slug}.svg`];
+  if (domain) list.push(`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`);
+  return list;
+};
+
+const logoHtml = (name, size = 32) => {
+  const { color } = storeInfo(name);
+  const sources = logoSources(name);
+  return `<span class="logo" style="width:${size}px;height:${size}px;--logo-color:${color}">
+      <span class="initials">${esc(initials(name))}</span>
+      <img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}">
+    </span>`;
+};
+
+// ---- Aanbiedingsperiode ----
+const DAY = 86400000;
+const todayLocal = () => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+};
+const parseDate = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+};
+const fmtDay = (d) => d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
+
+// Geeft { upcoming, label, urgent } voor een aanbieding.
+export const period = (hit, today = todayLocal()) => {
+  const from = parseDate(hit.valid_from);
+  const until = parseDate(hit.valid_until);
+  if (from && from > today) return { upcoming: true, label: `vanaf ${fmtDay(from)}`, urgent: false };
+  if (!from && !until && hit.week === "volgende") return { upcoming: true, label: "volgende week", urgent: false };
+  if (until) {
+    const days = Math.round((until - today) / DAY);
+    if (days <= 0) return { upcoming: false, label: "laatste dag", urgent: true };
+    if (days === 1) return { upcoming: false, label: "nog t/m morgen", urgent: true };
+    return { upcoming: false, label: `nog ${days} dagen · t/m ${fmtDay(until)}`, urgent: false };
+  }
+  if (hit.week === "volgende") return { upcoming: true, label: "volgende week", urgent: false };
+  return { upcoming: false, label: "deze week", urgent: false };
+};
+
 class BonusscannerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._tab = "keyword";
     this._store = "";
+    this._query = "";
     this._target = AUTO;
     this._data = null;
     this._error = null;
@@ -65,6 +142,10 @@ class BonusscannerPanel extends HTMLElement {
       .sort();
   }
 
+  _name(entityId) {
+    return this._hass.states[entityId]?.attributes?.friendly_name || entityId;
+  }
+
   _targetFor(hit, entry) {
     if (this._target !== AUTO) return this._target;
     const perStore = `todo.${slugify(hit.store)}`;
@@ -75,49 +156,70 @@ class BonusscannerPanel extends HTMLElement {
   async _add(hit, entry, key) {
     const target = this._targetFor(hit, entry);
     if (!target) {
-      alert("Geen to-do-lijst gevonden om aan toe te voegen.");
+      this._toast("Geen to-do-lijst gevonden om aan toe te voegen.");
       return;
     }
     const parts = ["1×", hit.store, hit.deal_text || "aanbieding"];
     if (hit.valid_until) parts.push(`t/m ${hit.valid_until}`);
+    const data = { item: hit.title, description: parts.join(" · ") };
     try {
-      await this._hass.callService("todo", "add_item", { item: hit.title, description: parts.join(" · ") }, { entity_id: target });
+      if (hit.valid_until) {
+        // Einddatum van de aanbieding als vervaldatum; niet elke lijst ondersteunt dat.
+        try {
+          await this._hass.callService("todo", "add_item", { ...data, due_date: hit.valid_until.slice(0, 10) }, { entity_id: target });
+        } catch (_err) {
+          await this._hass.callService("todo", "add_item", data, { entity_id: target });
+        }
+      } else {
+        await this._hass.callService("todo", "add_item", data, { entity_id: target });
+      }
       this._added.add(key);
+      this._toast(`Op ${this._name(target)} gezet`);
       this._render();
     } catch (err) {
-      alert(`Toevoegen mislukt: ${err?.message || err}`);
+      this._toast(`Toevoegen mislukt: ${err?.message || err}`);
     }
   }
 
-  _hitsFor(entry) {
-    const hits = this._tab === "keyword" ? entry.keyword_hits : entry.list_hits;
-    return this._store ? hits.filter((h) => h.store === this._store) : hits;
+  _toast(message) {
+    this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
+  }
+
+  _allHits(entry) {
+    return this._tab === "keyword" ? entry.keyword_hits : entry.list_hits;
+  }
+
+  _visibleHits(entry) {
+    const q = this._query.trim().toLowerCase();
+    return this._allHits(entry).filter(
+      (h) => (!this._store || h.store === this._store) && (!q || `${h.title} ${h.store} ${h.match || ""}`.toLowerCase().includes(q))
+    );
+  }
+
+  _hitKey(entry, hit) {
+    return `${entry.entry_id}|${hit.store}|${hit.title}|${hit.week}`;
   }
 
   _renderHit(hit, entry, idx) {
-    const key = `${entry.entry_id}|${this._tab}|${hit.store}|${hit.title}|${hit.week}`;
+    const key = this._hitKey(entry, hit);
     const added = this._added.has(key);
+    const p = period(hit);
     const was = hit.price_was && hit.price_was !== hit.price_now ? `<s>${esc(euro(hit.price_was))}</s>` : "";
-    const meta = [
-      hit.size,
-      hit.valid_until ? `t/m ${hit.valid_until}` : "",
-      hit.week === "volgende" ? "volgende week" : "",
-    ].filter(Boolean);
     const why =
       hit.source === "list"
-        ? `op lijst: <b>${esc(hit.item)}</b>${hit.todo_entity ? ` (${esc(this._hass.states[hit.todo_entity]?.attributes?.friendly_name || hit.todo_entity)})` : ""}`
+        ? `op lijst: <b>${esc(hit.item)}</b>${hit.todo_entity ? ` · ${esc(this._name(hit.todo_entity))}` : ""}`
         : `zoekterm: <b>${esc(hit.match)}</b>`;
     const title = hit.url ? `<a href="${esc(hit.url)}" target="_blank" rel="noreferrer">${esc(hit.title)}</a>` : esc(hit.title);
     const button =
       hit.source === "list"
         ? ""
-        : `<button class="add" data-entry="${esc(entry.entry_id)}" data-idx="${idx}" ${added ? "disabled" : ""}>${added ? "✓ Op lijst" : "Op lijst"}</button>`;
+        : `<button class="add" data-entry="${esc(entry.entry_id)}" data-idx="${idx}" ${added ? "disabled" : ""}>${added ? "✓ Op lijst" : "+ Op lijst"}</button>`;
     return `
       <div class="hit">
         <div class="main">
           <div class="title">${title}</div>
           <div class="deal">${esc(hit.deal_text)}${hit.discount_pct ? ` <span class="pct">-${esc(hit.discount_pct)}%</span>` : ""}</div>
-          <div class="meta">${esc(meta.join(" · "))}</div>
+          <div class="meta"><span class="period ${p.urgent ? "urgent" : ""} ${p.upcoming ? "upcoming" : ""}">${esc(p.label)}</span>${hit.size ? ` · ${esc(hit.size)}` : ""}</div>
           <div class="why">${why}</div>
         </div>
         <div class="side">
@@ -128,35 +230,41 @@ class BonusscannerPanel extends HTMLElement {
       </div>`;
   }
 
-  _renderEntry(entry, multi) {
-    const hits = this._hitsFor(entry);
+  _renderGroup(hits, entry) {
+    const all = this._allHits(entry);
     const groups = {};
     hits.forEach((h) => (groups[h.store] ||= []).push(h));
-    const all = this._tab === "keyword" ? entry.keyword_hits : entry.list_hits;
+    return Object.entries(groups)
+      .map(
+        ([store, list]) => `
+        <ha-card>
+          <div class="store">${logoHtml(store)}<span class="store-name">${esc(store)}</span><span class="count">${list.length}</span></div>
+          ${list.map((h) => this._renderHit(h, entry, all.indexOf(h))).join("")}
+        </ha-card>`
+      )
+      .join("");
+  }
+
+  _renderEntry(entry, multi) {
+    const hits = this._visibleHits(entry);
     let body;
     if (this._tab === "list" && !entry.todo_entities.length) {
-      body = `<p class="empty">Kies eerst een of meer boodschappenlijsten via <i>Instellingen → Apparaten &amp; diensten → Bonusscanner → Configureren</i>.</p>`;
+      body = `<p class="empty">Kies eerst een of meer boodschappenlijsten via <i>Instellingen → Apparaten &amp; diensten → HA BonusScanner → Configureren</i>.</p>`;
     } else if (this._tab === "keyword" && !entry.keywords.length) {
       body = `<p class="empty">Nog geen vaste zoektermen ingesteld. Voeg ze toe via <i>Configureren</i> bij de integratie.</p>`;
     } else if (!hits.length) {
       body = `<p class="empty">Geen aanbiedingen gevonden${this._store ? ` bij ${esc(this._store)}` : ""}.</p>`;
     } else {
-      body = Object.entries(groups)
-        .map(
-          ([store, list]) => `
-          <ha-card>
-            <h2 class="store">${esc(store)} <span class="count">${list.length}</span></h2>
-            ${list.map((h) => this._renderHit(h, entry, all.indexOf(h))).join("")}
-          </ha-card>`
-        )
-        .join("");
+      const now = hits.filter((h) => !period(h).upcoming);
+      const later = hits.filter((h) => period(h).upcoming);
+      body = "";
+      if (now.length) body += `<h2 class="section">Nu geldig <span class="count">${now.length}</span></h2>${this._renderGroup(now, entry)}`;
+      if (later.length) body += `<h2 class="section">Binnenkort <span class="count">${later.length}</span></h2>${this._renderGroup(later, entry)}`;
     }
     const terms =
       this._tab === "keyword"
         ? entry.keywords.map((k) => `<span class="chip static">${esc(k)}</span>`).join("")
-        : entry.todo_entities
-            .map((id) => `<span class="chip static">${esc(this._hass.states[id]?.attributes?.friendly_name || id)}</span>`)
-            .join("");
+        : entry.todo_entities.map((id) => `<span class="chip static">${esc(this._name(id))}</span>`).join("");
     const failed = entry.failed_stores.length
       ? `<p class="warn">Niet gelukt bij de laatste update: ${esc(entry.failed_stores.join(", "))}</p>`
       : "";
@@ -173,11 +281,14 @@ class BonusscannerPanel extends HTMLElement {
   _render() {
     const entries = this._data?.entries || [];
     const count = (tab) => entries.reduce((n, e) => n + (tab === "keyword" ? e.keyword_hits : e.list_hits).length, 0);
-    const stores = [
-      ...new Set(entries.flatMap((e) => (this._tab === "keyword" ? e.keyword_hits : e.list_hits).map((h) => h.store))),
-    ].sort();
+    const stores = [...new Set(entries.flatMap((e) => this._allHits(e).map((h) => h.store)))].sort();
     if (this._store && !stores.includes(this._store)) this._store = "";
     const lists = this._todoLists();
+
+    // Focus en cursor van het zoekveld bewaren over een nieuwe render heen.
+    const search = this.shadowRoot.querySelector(".search");
+    const hadFocus = search && this.shadowRoot.activeElement === search;
+    const caret = hadFocus ? search.selectionStart : null;
 
     let content;
     if (this._error) content = `<p class="warn">Fout: ${esc(this._error)}</p>`;
@@ -198,30 +309,43 @@ class BonusscannerPanel extends HTMLElement {
         .tab { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--divider-color); background: var(--card-background-color);
           color: inherit; cursor: pointer; font: inherit; font-weight: 500; }
         .tab.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+        .search { width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--divider-color);
+          background: var(--card-background-color); color: inherit; font: inherit; margin-bottom: 12px; }
         .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
-        .chip { border: 1px solid var(--divider-color); border-radius: 16px; padding: 4px 10px; background: var(--card-background-color);
-          color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+        .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--divider-color); border-radius: 16px; padding: 3px 10px 3px 4px;
+          background: var(--card-background-color); color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+        .chip.all { padding-left: 10px; }
         .chip.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
-        .chip.static { cursor: default; background: var(--secondary-background-color); }
-        .label { font-size: 13px; color: var(--secondary-text-color); align-self: center; }
+        .chip.static { cursor: default; background: var(--secondary-background-color); padding-left: 10px; }
         .terms { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        .label { font-size: 13px; color: var(--secondary-text-color); align-self: center; }
         select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; }
         .target { margin-left: auto; font-size: 13px; color: var(--secondary-text-color); display: flex; gap: 6px; align-items: center; }
-        ha-card { display: block; margin-bottom: 16px; padding: 4px 16px 8px; }
+        ha-card { display: block; margin-bottom: 16px; padding: 8px 16px; border-radius: var(--ha-card-border-radius, 12px);
+          background: var(--ha-card-background, var(--card-background-color)); box-shadow: var(--ha-card-box-shadow, none);
+          border: 1px solid var(--divider-color); }
         h1 { font-size: 20px; margin: 16px 0 8px; }
-        h2.store { font-size: 16px; margin: 12px 0 4px; }
+        h2.section { font-size: 15px; font-weight: 500; margin: 20px 0 8px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
+        .store { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 16px; font-weight: 500; }
         .count { font-size: 12px; color: var(--secondary-text-color); font-weight: normal; }
+        .logo { position: relative; display: inline-flex; flex: none; border-radius: 8px; overflow: hidden; background: var(--logo-color); }
+        .logo .initials { margin: auto; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+        .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; }
+        .logo img.ok { display: block; }
+        .chip .logo { border-radius: 50%; }
         .hit { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider-color); }
-        .hit:first-of-type { border-top: none; }
         .main { flex: 1; min-width: 0; }
         .title a { color: inherit; text-decoration: none; } .title a:hover { text-decoration: underline; }
         .title { font-weight: 500; }
         .deal { color: var(--primary-color); font-size: 14px; }
         .pct { background: var(--error-color, #db4437); color: #fff; border-radius: 4px; padding: 0 4px; font-size: 12px; }
         .meta, .why, .foot { font-size: 12px; color: var(--secondary-text-color); }
+        .period { font-weight: 500; }
+        .period.urgent { color: var(--error-color, #db4437); }
+        .period.upcoming { color: var(--info-color, #039be5); }
         .side { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
         .price { font-weight: 600; } .was { font-size: 12px; color: var(--secondary-text-color); }
-        .add { margin-top: 4px; border: none; border-radius: 12px; padding: 4px 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; font: inherit; font-size: 12px; }
+        .add { margin-top: 4px; border: none; border-radius: 12px; padding: 4px 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
         .add[disabled] { background: var(--disabled-color, #bbb); cursor: default; }
         .empty { color: var(--secondary-text-color); padding: 16px 0; }
         .warn { color: var(--warning-color, #ffa600); font-size: 13px; }
@@ -236,15 +360,16 @@ class BonusscannerPanel extends HTMLElement {
           <button class="tab ${this._tab === "keyword" ? "active" : ""}" data-tab="keyword">Vaste zoektermen (${count("keyword")})</button>
           <button class="tab ${this._tab === "list" ? "active" : ""}" data-tab="list">Boodschappenlijst (${count("list")})</button>
         </div>
+        <input class="search" type="search" placeholder="Zoek in treffers…" value="${esc(this._query)}">
         <div class="filters">
-          <button class="chip ${this._store ? "" : "active"}" data-store="">Alle winkels</button>
-          ${stores.map((s) => `<button class="chip ${this._store === s ? "active" : ""}" data-store="${esc(s)}">${esc(s)}</button>`).join("")}
+          <button class="chip all ${this._store ? "" : "active"}" data-store="">Alle winkels</button>
+          ${stores.map((s) => `<button class="chip ${this._store === s ? "active" : ""}" data-store="${esc(s)}">${logoHtml(s, 20)}${esc(s)}</button>`).join("")}
           ${
             this._tab === "keyword"
               ? `<label class="target">Op lijst zetten in
                   <select class="target-select">
                     <option value="${AUTO}" ${this._target === AUTO ? "selected" : ""}>lijst per winkel (automatisch)</option>
-                    ${lists.map((id) => `<option value="${esc(id)}" ${this._target === id ? "selected" : ""}>${esc(this._hass.states[id]?.attributes?.friendly_name || id)}</option>`).join("")}
+                    ${lists.map((id) => `<option value="${esc(id)}" ${this._target === id ? "selected" : ""}>${esc(this._name(id))}</option>`).join("")}
                   </select></label>`
               : ""
           }
@@ -252,20 +377,46 @@ class BonusscannerPanel extends HTMLElement {
         ${content}
       </div>`;
 
-    const menu = this.shadowRoot.querySelector("ha-menu-button");
+    const root = this.shadowRoot;
+    const menu = root.querySelector("ha-menu-button");
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
-    this.shadowRoot.querySelector(".refresh")?.addEventListener("click", () => this._load(true));
-    this.shadowRoot.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
-    this.shadowRoot.querySelectorAll(".chip[data-store]").forEach((b) => b.addEventListener("click", () => { this._store = b.dataset.store; this._render(); }));
-    this.shadowRoot.querySelector(".target-select")?.addEventListener("change", (ev) => { this._target = ev.target.value; });
-    this.shadowRoot.querySelectorAll(".add").forEach((b) =>
+
+    // Logo's: probeer de volgende bron, en val anders terug op de beginletters.
+    root.querySelectorAll(".logo img").forEach((img) => {
+      img.addEventListener("error", () => {
+        const rest = JSON.parse(img.dataset.sources || "[]");
+        if (rest.length) {
+          img.dataset.sources = JSON.stringify(rest.slice(1));
+          img.src = rest[0];
+        } else {
+          img.removeAttribute("src");
+        }
+      });
+      // Heel kleine favicons (bv. 1×1-plaatjes) tellen niet.
+      img.addEventListener("load", () => {
+        if (img.naturalWidth < 8) img.dispatchEvent(new Event("error"));
+        else img.classList.add("ok");
+      });
+    });
+
+    const newSearch = root.querySelector(".search");
+    if (hadFocus) {
+      newSearch.focus();
+      newSearch.setSelectionRange(caret, caret);
+    }
+    newSearch.addEventListener("input", (ev) => { this._query = ev.target.value; this._render(); });
+    root.querySelector(".refresh")?.addEventListener("click", () => this._load(true));
+    root.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
+    root.querySelectorAll(".chip[data-store]").forEach((b) => b.addEventListener("click", () => { this._store = b.dataset.store; this._render(); }));
+    root.querySelector(".target-select")?.addEventListener("change", (ev) => { this._target = ev.target.value; });
+    root.querySelectorAll(".add").forEach((b) =>
       b.addEventListener("click", () => {
         const entry = entries.find((e) => e.entry_id === b.dataset.entry);
         const hit = entry?.keyword_hits[Number(b.dataset.idx)];
-        if (hit) this._add(hit, entry, `${entry.entry_id}|keyword|${hit.store}|${hit.title}|${hit.week}`);
+        if (hit) this._add(hit, entry, this._hitKey(entry, hit));
       })
     );
   }
 }
 
-customElements.define("bonusscanner-panel", BonusscannerPanel);
+if (!customElements.get("bonusscanner-panel")) customElements.define("bonusscanner-panel", BonusscannerPanel);

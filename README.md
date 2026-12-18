@@ -59,6 +59,17 @@ zoektermen en boodschappenlijst), filterknoppen per winkel en een knop *Vernieuw
 Met *Op lijst* zet je een aanbieding op een to-do-lijst: standaard op de lijst van die winkel
 (`todo.albert_heijn`, `todo.lidl`, ...), of op een lijst die je bovenin kiest. Het aantal en de
 winkel komen in de omschrijving, bv. `1× · Albert Heijn · 1+1 gratis · t/m 2026-12-21`.
+Ondersteunt de lijst vervaldatums (zoals lokale to-do-lijsten), dan krijgt het item de einddatum
+van de aanbieding als vervaldatum.
+
+**Aanbiedingsperiode.** Elke aanbieding toont hoe lang hij nog loopt ("nog 3 dagen · t/m ma 21 dec",
+"nog t/m morgen", "laatste dag") of wanneer hij begint ("vanaf di 22 dec"). Aanbiedingen die nog
+moeten beginnen staan in een apart blok *Binnenkort*. Verlopen aanbiedingen verdwijnen vanzelf.
+
+**Winkellogo's.** De integratie bevat zelf geen logo's van winkels (die zijn merkbeschermd). Het paneel
+laadt het icoon van de website van de winkel; lukt dat niet, dan zie je een gekleurd blokje met de
+beginletters. Eigen logo's gaan voor: zet ze als `<winkel>.png` of `.svg` in `/config/www/bonusscanner/`,
+met de winkelnaam in kleine letters en `_` voor spaties en tekens, bv. `albert_heijn.png`, `gall_gall.png`.
 
 ## Voorbeeld: treffers automatisch op je to-do-lijst per winkel
 
