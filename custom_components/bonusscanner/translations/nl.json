@@ -3,62 +3,15 @@
     "step": {
       "user": {
         "title": "Bron instellen",
-        "description": "Standaard wordt de openbare Bonusscanner-bron gebruikt. Heb je een eigen fork, vul dan je eigen deals.json-URL in.",
+        "description": "Standaard wordt de openbare Bonusscanner-bron gebruikt. Zoektermen, boodschappenlijsten en winkels stel je daarna in via het BonusScanner-paneel in de zijbalk.",
         "data": {
           "name": "Naam",
           "url": "URL van deals.json"
         }
-      },
-      "filters": {
-        "title": "Waar zoek je naar?",
-        "data": {
-          "keywords": "Vaste zoektermen",
-          "todo_entities": "Boodschappenlijsten",
-          "stores": "Winkels die meedoen",
-          "week": "Week"
-        },
-        "data_description": {
-          "keywords": "Producten die altijd gezocht worden, één per regel, bijvoorbeeld 'koffie' of 'pepsi max'.",
-          "todo_entities": "Voor openstaande items op deze to-do-lijsten wordt ook naar aanbiedingen gezocht. Een aantal vooraan ('2 melk') wordt genegeerd.",
-          "stores": "Niets aangevinkt betekent: alle winkels.",
-          "week": "Welke week aan aanbiedingen je wilt zien."
-        }
       }
     },
     "error": {
-      "cannot_connect": "Kan de bron niet ophalen of lezen.",
-      "no_terms": "Vul minstens één zoekterm in of kies een boodschappenlijst."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Instellingen",
-        "data": {
-          "keywords": "Vaste zoektermen",
-          "todo_entities": "Boodschappenlijsten",
-          "stores": "Winkels die meedoen",
-          "week": "Week"
-        },
-        "data_description": {
-          "keywords": "Producten die altijd gezocht worden, één per regel, bijvoorbeeld 'koffie' of 'pepsi max'.",
-          "todo_entities": "Voor openstaande items op deze to-do-lijsten wordt ook naar aanbiedingen gezocht. Een aantal vooraan ('2 melk') wordt genegeerd.",
-          "stores": "Niets aangevinkt betekent: alle winkels.",
-          "week": "Welke week aan aanbiedingen je wilt zien."
-        }
-      }
-    },
-    "error": {
-      "no_terms": "Vul minstens één zoekterm in of kies een boodschappenlijst."
-    }
-  },
-  "selector": {
-    "week": {
-      "options": {
-        "deze": "Deze week",
-        "volgende": "Volgende week",
-        "beide": "Beide"
-      }
+      "cannot_connect": "Kan de bron niet ophalen of lezen."
     }
   },
   "entity": {

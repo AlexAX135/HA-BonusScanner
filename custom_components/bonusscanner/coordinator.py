@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import json
 import logging
@@ -90,6 +91,7 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
             update_interval=DEFAULT_SCAN_INTERVAL,
         )
         self._source: Source | None = None
+        self._unsub_lists: Callable[[], None] | None = None
         self._rematch_debouncer = Debouncer(
             hass,
             _LOGGER,
@@ -106,6 +108,9 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
     @callback
     def async_start_list_tracking(self) -> None:
         """Zoek opnieuw zodra een gekozen boodschappenlijst verandert."""
+        if self._unsub_lists is not None:
+            self._unsub_lists()
+            self._unsub_lists = None
         if not self.todo_entities:
             return
 
@@ -113,10 +118,25 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
         def _on_change(event: Event[EventStateChangedData]) -> None:
             self._rematch_debouncer.async_schedule_call()
 
-        self.config_entry.async_on_unload(
-            async_track_state_change_event(self.hass, self.todo_entities, _on_change)
+        self._unsub_lists = async_track_state_change_event(
+            self.hass, self.todo_entities, _on_change
         )
-        self.config_entry.async_on_unload(self._rematch_debouncer.async_shutdown)
+
+    @callback
+    def async_stop(self) -> None:
+        """Ruim listeners op bij het unloaden."""
+        if self._unsub_lists is not None:
+            self._unsub_lists()
+            self._unsub_lists = None
+        self._rematch_debouncer.async_shutdown()
+
+    async def async_apply_options(self, refetch: bool = False) -> None:
+        """Pas gewijzigde instellingen toe zonder de entry te herladen."""
+        self.async_start_list_tracking()
+        if refetch or self._source is None:
+            await self.async_refresh()
+        else:
+            await self._async_rematch()
 
     async def _async_list_items(self) -> dict[str, list[str]]:
         """Openstaande items per gekozen to-do-lijst."""

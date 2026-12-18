@@ -34,3 +34,24 @@ PANEL_TITLE: Final = "BonusScanner"
 PANEL_ICON: Final = "mdi:sale"
 PANEL_COMPONENT: Final = "bonusscanner-panel"
 STATIC_URL: Final = "/bonusscanner_static"
+ICONS_URL: Final = "/bonusscanner_icons"
+CARD_URL: Final = f"{STATIC_URL}/card.js"
+
+# Websites van de winkels, om het officiële icoon op te halen.
+STORE_SITES: Final = {
+    "albert heijn": "https://www.ah.nl/",
+    "jumbo": "https://www.jumbo.com/",
+    "lidl": "https://www.lidl.nl/",
+    "aldi": "https://www.aldi.nl/",
+    "plus": "https://www.plus.nl/",
+    "dirk": "https://www.dirk.nl/",
+    "hoogvliet": "https://www.hoogvliet.com/",
+    "dekamarkt": "https://www.dekamarkt.nl/",
+    "vomar": "https://www.vomar.nl/",
+    "spar": "https://www.spar.nl/",
+    "etos": "https://www.etos.nl/",
+    "kruidvat": "https://www.kruidvat.nl/",
+    "action": "https://www.action.com/nl-nl/",
+    "gall & gall": "https://www.gall.nl/",
+    "makro": "https://www.makro.nl/",
+}

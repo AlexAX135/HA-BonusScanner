@@ -1,0 +1,160 @@
+// Gedeelde helpers voor het BonusScanner-paneel en de dashboardkaart.
+
+export const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export const slugify = (v) =>
+  String(v ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+export const euro = (v) =>
+  typeof v === "number" ? v.toLocaleString("nl-NL", { style: "currency", currency: "EUR" }) : "";
+
+// ---- Winkels en iconen ----
+// Volgorde per winkel: eigen SVG/PNG in /config/www/bonusscanner/ > phu:-icoon van
+// Custom Brand Icons > officieel icoon dat Home Assistant van de site van de winkel
+// heeft gehaald > meegeleverde Simple Icons-SVG (CC0) > gekleurde beginletters.
+const ICON_BASE = new URL("./icons/", import.meta.url).href;
+
+export const STORES = {
+  "albert heijn": { color: "#04ace6", bundled: "albert_heijn" },
+  jumbo: { color: "#eeb717" },
+  lidl: { color: "#0050aa", phu: "phu:lidl", bundled: "lidl" },
+  aldi: { color: "#2490d7", phu: "phu:aldi-nord", bundled: "aldi" },
+  plus: { color: "#e2001a" },
+  dirk: { color: "#d2001e" },
+  hoogvliet: { color: "#003d7c" },
+  dekamarkt: { color: "#e30613" },
+  vomar: { color: "#e2001a" },
+  spar: { color: "#00843d" },
+  etos: { color: "#1d1d6b" },
+  kruidvat: { color: "#e30613" },
+  action: { color: "#0071ce" },
+  "gall & gall": { color: "#7b1e3a" },
+  makro: { color: "#003e7e" },
+};
+
+export const storeInfo = (name) => STORES[String(name || "").toLowerCase()] || { color: "#757575" };
+
+export const initials = (name) =>
+  String(name || "?")
+    .split(/[\s&]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
+const hasPhu = () => Boolean(window.customIconsets?.phu || window.customIcons?.phu);
+
+export const logoHtml = (name, size = 32, icons = {}) => {
+  const info = storeInfo(name);
+  const slug = slugify(name);
+  const phu = info.phu && hasPhu() ? info.phu : null;
+  const sources = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
+  if (!phu) {
+    if (icons[slug]) sources.push(icons[slug]);
+    if (info.bundled) sources.push(`${ICON_BASE}${info.bundled}.svg`);
+  }
+  const base = phu
+    ? `<ha-icon class="brand" icon="${esc(phu)}"></ha-icon>`
+    : `<span class="initials" style="font-size:${Math.max(9, Math.round(size * 0.34))}px">${esc(initials(name))}</span>`;
+  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
+};
+
+// Koppel de terugval-keten aan alle logo's in een root.
+export const wireLogos = (root) => {
+  root.querySelectorAll(".logo img").forEach((img) => {
+    img.addEventListener("error", () => {
+      const rest = JSON.parse(img.dataset.sources || "[]");
+      if (rest.length) {
+        img.dataset.sources = JSON.stringify(rest.slice(1));
+        img.src = rest[0];
+      } else {
+        img.removeAttribute("src");
+      }
+    });
+    img.addEventListener("load", () => {
+      if (img.naturalWidth < 8) {
+        img.dispatchEvent(new Event("error"));
+        return;
+      }
+      img.classList.toggle("glyph", img.src.startsWith(ICON_BASE));
+      img.classList.add("ok");
+    });
+  });
+};
+
+export const LOGO_CSS = `
+  .logo { position: relative; display: inline-flex; flex: none; border-radius: 22%; overflow: hidden; background: var(--logo-color); }
+  .logo .initials { margin: auto; color: #fff; font-weight: 700; letter-spacing: .02em; }
+  .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; box-sizing: border-box; padding: 8%; }
+  .logo img.ok { display: block; }
+  .logo img.glyph { background: var(--logo-color); padding: 16%; }
+  .logo ha-icon.brand { margin: auto; color: #fff; display: flex; }
+`;
+
+// ---- Aanbiedingsperiode ----
+const DAY = 86400000;
+export const todayLocal = () => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+};
+const parseDate = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+};
+export const fmtDay = (d) => d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
+
+// { upcoming, label, short, urgent, days }
+export const period = (hit, today = todayLocal()) => {
+  const from = parseDate(hit.valid_from);
+  const until = parseDate(hit.valid_until);
+  if (from && from > today) return { upcoming: true, label: `vanaf ${fmtDay(from)}`, short: `vanaf ${fmtDay(from)}`, urgent: false, days: null };
+  if (!from && hit.week === "volgende") return { upcoming: true, label: "volgende week", short: "volgende week", urgent: false, days: null };
+  if (until) {
+    const days = Math.round((until - today) / DAY);
+    if (days <= 0) return { upcoming: false, label: "laatste dag", short: "vandaag", urgent: true, days: 0 };
+    if (days === 1) return { upcoming: false, label: "nog t/m morgen", short: "t/m morgen", urgent: true, days };
+    return { upcoming: false, label: `nog ${days} dagen · t/m ${fmtDay(until)}`, short: `nog ${days} dagen`, urgent: false, days };
+  }
+  if (hit.week === "volgende") return { upcoming: true, label: "volgende week", short: "volgende week", urgent: false, days: null };
+  return { upcoming: false, label: "deze week", short: "deze week", urgent: false, days: null };
+};
+
+// ---- Op lijst zetten ----
+export const todoLists = (hass) =>
+  Object.keys(hass?.states || {})
+    .filter((id) => id.startsWith("todo."))
+    .sort();
+
+export const friendly = (hass, entityId) => hass?.states?.[entityId]?.attributes?.friendly_name || entityId;
+
+export const targetFor = (hass, hit, entry, choice = "__auto__") => {
+  if (choice && choice !== "__auto__") return choice;
+  const perStore = `todo.${slugify(hit.store)}`;
+  if (hass.states[perStore]) return perStore;
+  return entry?.todo_entities?.[0] || todoLists(hass)[0] || null;
+};
+
+export const addToList = async (hass, hit, target) => {
+  const parts = ["1×", hit.store, hit.deal_text || "aanbieding"];
+  if (hit.valid_until) parts.push(`t/m ${hit.valid_until}`);
+  const data = { item: hit.title, description: parts.join(" · ") };
+  if (hit.valid_until) {
+    // Einddatum van de aanbieding als vervaldatum; niet elke lijst ondersteunt dat.
+    try {
+      await hass.callService("todo", "add_item", { ...data, due_date: hit.valid_until.slice(0, 10) }, { entity_id: target });
+      return;
+    } catch (_err) {
+      /* lijst zonder vervaldatum: zonder opnieuw proberen */
+    }
+  }
+  await hass.callService("todo", "add_item", data, { entity_id: target });
+};
+
+export const toast = (el, message) =>
+  el.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));

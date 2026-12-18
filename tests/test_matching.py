@@ -84,3 +84,20 @@ def test_list_hits(payload):
 
 def test_no_terms_no_hits(payload):
     assert match_deals(parse_source(payload, TODAY), [], [], "beide") == []
+
+
+def test_icon_candidates_prefers_svg_then_largest():
+    from custom_components.bonusscanner.icons import icon_candidates, store_slug
+
+    html = """<html><head>
+      <link rel="icon" href="/favicon-16.png" sizes="16x16">
+      <link rel="apple-touch-icon" href="/touch.png" sizes="180x180">
+      <link rel="mask-icon" href="/mask.svg">
+      <link rel="icon" type="image/svg+xml" href="https://cdn.example.org/logo.svg">
+    </head></html>"""
+    urls = icon_candidates(html, "https://www.example.nl/")
+    assert urls[0] == "https://cdn.example.org/logo.svg"
+    assert urls[1] == "https://www.example.nl/touch.png"
+    assert "https://www.example.nl/mask.svg" not in urls
+    assert urls[-1] == "https://www.example.nl/favicon.svg"
+    assert store_slug("Gall & Gall") == "gall_gall"

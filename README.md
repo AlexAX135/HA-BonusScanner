@@ -27,19 +27,20 @@ Dirk, Hoogvliet, DekaMarkt, Vomar, Spar, Etos, Kruidvat, Action, Gall & Gall en 
 
 *Instellingen → Apparaten & diensten → Integratie toevoegen → HA BonusScanner*
 
-1. **Naam en bron.** Standaard `https://siebekoo.github.io/bonusscanner/deals.json`.
-   Heb je de Bonusscanner-repo geforkt, vul dan je eigen URL in.
-2. **Filters.**
-   - *Vaste zoektermen*: één per regel, bv. `koffie`, `pepsi max`. Hoofdletters en accenten
-     maken niet uit. Elk woord moet het begin van een woord in de titel zijn
-     (`koffie` vindt `koffiebonen`, `ei` vindt `eieren` maar niet `zeilen`).
-   - *Boodschappenlijsten*: kies je to-do-lijsten (bv. lokale lijsten per winkel). Een aantal
-     vooraan in een item (`2 melk`, `3x pepsi`) wordt genegeerd.
-   - *Winkels die meedoen*: vink aan welke winkels je wilt zien; niets aangevinkt = alle winkels.
-   - *Week*: deze week, volgende week of beide.
+Je geeft alleen een naam en de bron op (standaard `https://siebekoo.github.io/bonusscanner/deals.json`;
+heb je de Bonusscanner-repo geforkt, vul dan je eigen URL in). Al het andere stel je in via het
+paneel **BonusScanner** in de zijbalk, tabblad *Instellingen*:
 
-Filters pas je later aan via **Configureren** bij de integratie. Wil je aparte filters
-(bijvoorbeeld per huisgenoot), voeg de integratie dan nog een keer toe.
+- **Vaste zoektermen**, bv. `koffie`, `pepsi max`. Hoofdletters en accenten maken niet uit. Elk woord
+  moet het begin van een woord in de titel zijn (`koffie` vindt `koffiebonen`, `ei` vindt `eieren` maar
+  niet `zeilen`).
+- **Boodschappenlijsten**: vink je to-do-lijsten aan. Een aantal vooraan een item (`2 melk`, `3x pepsi`)
+  wordt genegeerd.
+- **Winkels die meedoen**: vink aan welke winkels je wilt zien.
+- **Week**: deze week, volgende week of beide.
+- **Bron**: de URL van `deals.json`.
+
+Wijzigingen gelden direct, zonder herstart.
 
 ## Entiteiten
 
@@ -51,6 +52,22 @@ Filters pas je later aan via **Configureren** bij de integratie. Wil je aparte f
 
 De volledige bron (~640 KB) wordt nooit als attribuut opgeslagen; alleen de treffers.
 De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
+
+## Dashboardkaart
+
+De integratie laadt automatisch een kaart; je hoeft geen resource toe te voegen. Kies op een dashboard
+*Kaart toevoegen → BonusScanner*, of gebruik YAML:
+
+```yaml
+type: custom:bonusscanner-card
+title: Aanbiedingen     # optioneel
+mode: beide             # vast, lijst of beide
+max_items: 5
+show_upcoming: false    # ook aanbiedingen die nog moeten beginnen
+stores: [Lidl, Jumbo]   # optioneel
+```
+
+Treffers op je boodschappenlijst staan bovenaan, daarna wat het eerst afloopt.
 
 ## Paneel in de zijbalk
 
@@ -73,8 +90,10 @@ moeten beginnen staan in een apart blok *Binnenkort*. Verlopen aanbiedingen verd
    kleine letters en `_` voor spaties en tekens, bv. `albert_heijn.svg`, `gall_gall.svg`;
 2. een `phu:`-icoon van [Custom Brand Icons](https://github.com/elax46/custom-brand-icons), als je die
    hebt geïnstalleerd (nu voor Aldi en Lidl);
-3. de meegeleverde SVG van [Simple Icons](https://simpleicons.org) (CC0) voor Albert Heijn, Aldi en Lidl;
-4. het favicon van de website van de winkel;
+3. het officiële icoon van de website van de winkel. Je eigen Home Assistant haalt dat één keer per week
+   op (bij voorkeur SVG, anders het grootste PNG-icoon) en bewaart het in `/config/bonusscanner/icons/`.
+   SVG's met scripts worden geweigerd;
+4. de meegeleverde SVG van [Simple Icons](https://simpleicons.org) (CC0) voor Albert Heijn, Aldi en Lidl;
 5. een gekleurd blokje met de beginletters.
 
 De merken en logo's zijn eigendom van de betreffende winkels en worden alleen gebruikt om de winkel

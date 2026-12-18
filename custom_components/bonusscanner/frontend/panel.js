@@ -1,121 +1,40 @@
 // BonusScanner-paneel voor de zijbalk van Home Assistant.
 // Vanilla web component, geen build-stap nodig.
 
-const esc = (v) =>
-  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-const slugify = (v) =>
-  String(v ?? "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-
-const euro = (v) =>
-  typeof v === "number" ? v.toLocaleString("nl-NL", { style: "currency", currency: "EUR" }) : "";
+import {
+  LOGO_CSS,
+  addToList,
+  esc,
+  euro,
+  friendly,
+  logoHtml,
+  period,
+  targetFor,
+  toast,
+  todoLists,
+  wireLogos,
+} from "./common.js";
 
 const AUTO = "__auto__";
-
-// Winkels: kleur van de tegel, website (favicon als laatste redmiddel),
-// icoon uit Custom Brand Icons (phu:, als dat geïnstalleerd is) en meegeleverde
-// Simple Icons-SVG (CC0, zie icons/README.md).
-const ICON_BASE = new URL("./icons/", import.meta.url).href;
-const STORES = {
-  "albert heijn": { domain: "www.ah.nl", color: "#04ace6", bundled: "albert_heijn" },
-  jumbo: { domain: "www.jumbo.com", color: "#eeb717" },
-  lidl: { domain: "www.lidl.nl", color: "#0050aa", phu: "phu:lidl", bundled: "lidl" },
-  aldi: { domain: "www.aldi.nl", color: "#2490d7", phu: "phu:aldi-nord", bundled: "aldi" },
-  plus: { domain: "www.plus.nl", color: "#e2001a" },
-  dirk: { domain: "www.dirk.nl", color: "#d2001e" },
-  hoogvliet: { domain: "www.hoogvliet.com", color: "#003d7c" },
-  dekamarkt: { domain: "www.dekamarkt.nl", color: "#e30613" },
-  vomar: { domain: "www.vomar.nl", color: "#e2001a" },
-  spar: { domain: "www.spar.nl", color: "#00843d" },
-  etos: { domain: "www.etos.nl", color: "#1d1d6b" },
-  kruidvat: { domain: "www.kruidvat.nl", color: "#e30613" },
-  action: { domain: "www.action.com", color: "#0071ce" },
-  "gall & gall": { domain: "www.gall.nl", color: "#7b1e3a" },
-  makro: { domain: "www.makro.nl", color: "#003e7e" },
-};
-
-const storeInfo = (name) => STORES[String(name || "").toLowerCase()] || { domain: null, color: "#757575" };
-
-const initials = (name) =>
-  String(name || "?")
-    .split(/[\s&]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join("");
-
-// Is de icon-set van Custom Brand Icons (phu:) in de frontend geladen?
-const hasPhu = () => Boolean(window.customIconsets?.phu || window.customIcons?.phu);
-
-// Volgorde: eigen SVG/PNG in /config/www/bonusscanner/ > phu:-icoon > meegeleverde
-// Simple Icons-SVG > favicon van de winkel > gekleurde beginletters.
-const logoSources = (name, phuAvailable) => {
-  const slug = slugify(name);
-  const { domain, bundled } = storeInfo(name);
-  const list = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
-  if (phuAvailable) return list;
-  if (bundled) list.push(`${ICON_BASE}${bundled}.svg`);
-  if (domain) list.push(`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`);
-  return list;
-};
-
-const logoHtml = (name, size = 32) => {
-  const info = storeInfo(name);
-  const phu = info.phu && hasPhu() ? info.phu : null;
-  const sources = logoSources(name, Boolean(phu));
-  const base = phu
-    ? `<ha-icon class="brand" icon="${esc(phu)}"></ha-icon>`
-    : `<span class="initials">${esc(initials(name))}</span>`;
-  return `<span class="logo" style="width:${size}px;height:${size}px;--logo-color:${info.color};--mdc-icon-size:${Math.round(size * 0.7)}px">
-      ${base}
-      <img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}">
-    </span>`;
-};
-
-// ---- Aanbiedingsperiode ----
-const DAY = 86400000;
-const todayLocal = () => {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-};
-const parseDate = (v) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || "");
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-};
-const fmtDay = (d) => d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
-
-// Geeft { upcoming, label, urgent } voor een aanbieding.
-export const period = (hit, today = todayLocal()) => {
-  const from = parseDate(hit.valid_from);
-  const until = parseDate(hit.valid_until);
-  if (from && from > today) return { upcoming: true, label: `vanaf ${fmtDay(from)}`, urgent: false };
-  if (!from && !until && hit.week === "volgende") return { upcoming: true, label: "volgende week", urgent: false };
-  if (until) {
-    const days = Math.round((until - today) / DAY);
-    if (days <= 0) return { upcoming: false, label: "laatste dag", urgent: true };
-    if (days === 1) return { upcoming: false, label: "nog t/m morgen", urgent: true };
-    return { upcoming: false, label: `nog ${days} dagen · t/m ${fmtDay(until)}`, urgent: false };
-  }
-  if (hit.week === "volgende") return { upcoming: true, label: "volgende week", urgent: false };
-  return { upcoming: false, label: "deze week", urgent: false };
-};
+const WEEKS = [
+  ["deze", "Deze week"],
+  ["volgende", "Volgende week"],
+  ["beide", "Beide"],
+];
 
 class BonusscannerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._tab = "keyword";
+    this._view = "deals"; // deals | list | settings
     this._store = "";
     this._query = "";
     this._target = AUTO;
+    this._entryId = null;
     this._data = null;
     this._error = null;
     this._busy = false;
+    this._saving = false;
     this._added = new Set();
   }
 
@@ -135,6 +54,7 @@ class BonusscannerPanel extends HTMLElement {
 
   set panel(_panel) {}
 
+  // ---------- data ----------
   async _load(refresh = false) {
     this._busy = true;
     this._render();
@@ -148,331 +68,408 @@ class BonusscannerPanel extends HTMLElement {
     this._render();
   }
 
-  _todoLists() {
-    return Object.keys(this._hass?.states || {})
-      .filter((id) => id.startsWith("todo."))
-      .sort();
+  get _entry() {
+    const entries = this._data?.entries || [];
+    return entries.find((e) => e.entry_id === this._entryId) || entries[0] || null;
   }
 
-  _name(entityId) {
-    return this._hass.states[entityId]?.attributes?.friendly_name || entityId;
+  get _admin() {
+    return Boolean(this._hass?.user?.is_admin);
   }
 
-  _targetFor(hit, entry) {
-    if (this._target !== AUTO) return this._target;
-    const perStore = `todo.${slugify(hit.store)}`;
-    if (this._hass.states[perStore]) return perStore;
-    return entry.todo_entities[0] || this._todoLists()[0] || null;
+  async _save(changes) {
+    const entry = this._entry;
+    if (!entry) return;
+    this._saving = true;
+    this._render();
+    try {
+      this._data = await this._hass.callWS({ type: "bonusscanner/set_options", entry_id: entry.entry_id, ...changes });
+      toast(this, "Opgeslagen");
+    } catch (err) {
+      toast(this, `Opslaan mislukt: ${err?.message || err}`);
+    }
+    this._saving = false;
+    this._render();
   }
 
-  async _add(hit, entry, key) {
-    const target = this._targetFor(hit, entry);
+  async _add(hit, entry) {
+    const target = targetFor(this._hass, hit, entry, this._target);
     if (!target) {
-      this._toast("Geen to-do-lijst gevonden om aan toe te voegen.");
+      toast(this, "Geen to-do-lijst gevonden om aan toe te voegen.");
       return;
     }
-    const parts = ["1×", hit.store, hit.deal_text || "aanbieding"];
-    if (hit.valid_until) parts.push(`t/m ${hit.valid_until}`);
-    const data = { item: hit.title, description: parts.join(" · ") };
     try {
-      if (hit.valid_until) {
-        // Einddatum van de aanbieding als vervaldatum; niet elke lijst ondersteunt dat.
-        try {
-          await this._hass.callService("todo", "add_item", { ...data, due_date: hit.valid_until.slice(0, 10) }, { entity_id: target });
-        } catch (_err) {
-          await this._hass.callService("todo", "add_item", data, { entity_id: target });
-        }
-      } else {
-        await this._hass.callService("todo", "add_item", data, { entity_id: target });
-      }
-      this._added.add(key);
-      this._toast(`Op ${this._name(target)} gezet`);
+      await addToList(this._hass, hit, target);
+      this._added.add(this._hitKey(entry, hit));
+      toast(this, `${hit.title} op ${friendly(this._hass, target)} gezet`);
       this._render();
     } catch (err) {
-      this._toast(`Toevoegen mislukt: ${err?.message || err}`);
+      toast(this, `Toevoegen mislukt: ${err?.message || err}`);
     }
-  }
-
-  async _setKeywords(entryId, keywords) {
-    try {
-      this._data = await this._hass.callWS({ type: "bonusscanner/set_keywords", entry_id: entryId, keywords });
-      this._render();
-    } catch (err) {
-      this._toast(`Opslaan mislukt: ${err?.message || err}`);
-    }
-  }
-
-  _toast(message) {
-    this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
-  }
-
-  _allHits(entry) {
-    return this._tab === "keyword" ? entry.keyword_hits : entry.list_hits;
-  }
-
-  _visibleHits(entry) {
-    const q = this._query.trim().toLowerCase();
-    return this._allHits(entry).filter(
-      (h) => (!this._store || h.store === this._store) && (!q || `${h.title} ${h.store} ${h.match || ""}`.toLowerCase().includes(q))
-    );
   }
 
   _hitKey(entry, hit) {
     return `${entry.entry_id}|${hit.store}|${hit.title}|${hit.week}`;
   }
 
-  _renderHit(hit, entry, idx) {
-    const key = this._hitKey(entry, hit);
-    const added = this._added.has(key);
+  _hits(entry) {
+    return this._view === "list" ? entry.list_hits : entry.keyword_hits;
+  }
+
+  _visible(entry) {
+    const q = this._query.trim().toLowerCase();
+    return this._hits(entry).filter(
+      (h) => (!this._store || h.store === this._store) && (!q || `${h.title} ${h.store} ${h.match || ""} ${h.item || ""}`.toLowerCase().includes(q))
+    );
+  }
+
+  // ---------- onderdelen ----------
+  _stats(entry) {
+    const all = [...entry.keyword_hits, ...entry.list_hits];
+    const urgent = all.filter((h) => period(h).urgent).length;
+    const best = all.reduce((m, h) => Math.max(m, h.discount_pct || 0), 0);
+    const tile = (icon, value, label, cls = "") =>
+      `<div class="stat ${cls}"><ha-icon icon="${icon}"></ha-icon><div><div class="stat-value">${esc(value)}</div><div class="stat-label">${esc(label)}</div></div></div>`;
+    return `<div class="stats">
+      ${tile("mdi:magnify", entry.keyword_hits.length, "vaste zoektermen")}
+      ${tile("mdi:cart-outline", entry.list_hits.length, "op je lijst")}
+      ${tile("mdi:timer-sand", urgent, "verloopt binnenkort", urgent ? "warn" : "")}
+      ${tile("mdi:percent-outline", best ? `${best}%` : "–", "hoogste korting")}
+    </div>`;
+  }
+
+  _dealCard(hit, entry, idx) {
     const p = period(hit);
-    const was = hit.price_was && hit.price_was !== hit.price_now ? `<s>${esc(euro(hit.price_was))}</s>` : "";
+    const added = this._added.has(this._hitKey(entry, hit));
+    const icons = this._data?.icons || {};
+    const was = hit.price_was && hit.price_was !== hit.price_now ? `<span class="was">${esc(euro(hit.price_was))}</span>` : "";
     const why =
       hit.source === "list"
-        ? `op lijst: <b>${esc(hit.item)}</b>${hit.todo_entity ? ` · ${esc(this._name(hit.todo_entity))}` : ""}`
-        : `zoekterm: <b>${esc(hit.match)}</b>`;
+        ? `<ha-icon icon="mdi:format-list-checks"></ha-icon>${esc(hit.item)}`
+        : `<ha-icon icon="mdi:magnify"></ha-icon>${esc(hit.match)}`;
     const title = hit.url ? `<a href="${esc(hit.url)}" target="_blank" rel="noreferrer">${esc(hit.title)}</a>` : esc(hit.title);
-    const button =
+    const action =
       hit.source === "list"
-        ? ""
-        : `<button class="add" data-entry="${esc(entry.entry_id)}" data-idx="${idx}" ${added ? "disabled" : ""}>${added ? "✓ Op lijst" : "+ Op lijst"}</button>`;
-    return `
-      <div class="hit">
-        <div class="main">
-          <div class="title">${title}</div>
-          <div class="deal">${esc(hit.deal_text)}${hit.discount_pct ? ` <span class="pct">-${esc(hit.discount_pct)}%</span>` : ""}</div>
-          <div class="meta"><span class="period ${p.urgent ? "urgent" : ""} ${p.upcoming ? "upcoming" : ""}">${esc(p.label)}</span>${hit.size ? ` · ${esc(hit.size)}` : ""}</div>
-          <div class="why">${why}</div>
-        </div>
-        <div class="side">
-          <div class="price">${esc(euro(hit.price_now))}</div>
-          <div class="was">${was}</div>
-          ${button}
-        </div>
-      </div>`;
+        ? `<span class="on-list"><ha-icon icon="mdi:check"></ha-icon>${esc(friendly(this._hass, hit.todo_entity))}</span>`
+        : `<button class="add" data-idx="${idx}" ${added ? "disabled" : ""}><ha-icon icon="${added ? "mdi:check" : "mdi:playlist-plus"}"></ha-icon>Op lijst</button>`;
+    return `<article class="deal">
+      <header>${logoHtml(hit.store, 28, icons)}<span class="deal-store">${esc(hit.store)}</span><span class="pill ${p.urgent ? "urgent" : ""} ${p.upcoming ? "upcoming" : ""}" title="${esc(p.label)}">${esc(p.short)}</span></header>
+      <div class="deal-title">${title}</div>
+      <div class="deal-offer">${hit.deal_text ? `<span class="offer">${esc(hit.deal_text)}</span>` : ""}${hit.discount_pct ? `<span class="pct">-${esc(hit.discount_pct)}%</span>` : ""}${hit.size ? `<span class="size">${esc(hit.size)}</span>` : ""}</div>
+      <div class="deal-why">${why}</div>
+      <footer><div class="prices"><span class="price">${esc(euro(hit.price_now))}</span>${was}</div>${action}</footer>
+    </article>`;
   }
 
-  _renderGroup(hits, entry) {
-    const all = this._allHits(entry);
-    const groups = {};
-    hits.forEach((h) => (groups[h.store] ||= []).push(h));
-    return Object.entries(groups)
-      .map(
-        ([store, list]) => `
-        <ha-card>
-          <div class="store">${logoHtml(store)}<span class="store-name">${esc(store)}</span><span class="count">${list.length}</span></div>
-          ${list.map((h) => this._renderHit(h, entry, all.indexOf(h))).join("")}
-        </ha-card>`
-      )
+  _grid(hits, entry) {
+    const all = this._hits(entry);
+    return `<div class="grid">${hits.map((h) => this._dealCard(h, entry, all.indexOf(h))).join("")}</div>`;
+  }
+
+  _termsEditor(entry, compact = false) {
+    const chips = entry.keywords
+      .map((k) => `<span class="term">${esc(k)}${this._admin ? `<button class="remove-term" data-term="${esc(k)}" title="Verwijderen"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</span>`)
       .join("");
+    const form = this._admin
+      ? `<form class="add-term"><input name="term" placeholder="Zoekterm toevoegen, bv. koffie" autocomplete="off"><button type="submit"><ha-icon icon="mdi:plus"></ha-icon>Toevoegen</button></form>`
+      : "";
+    return `<div class="terms ${compact ? "compact" : ""}">${chips || (compact ? "" : `<span class="muted">Nog geen zoektermen.</span>`)}${form}</div>`;
   }
 
-  _renderEntry(entry, multi) {
-    const hits = this._visibleHits(entry);
+  _dealsView(entry) {
+    const stores = [...new Set(this._hits(entry).map((h) => h.store))].sort();
+    if (this._store && !stores.includes(this._store)) this._store = "";
+    const icons = this._data?.icons || {};
+    const lists = todoLists(this._hass);
+    const hits = this._visible(entry);
+
+    let intro;
+    if (this._view === "deals") intro = this._termsEditor(entry, true);
+    else if (!entry.todo_entities.length)
+      return `<div class="empty-state"><ha-icon icon="mdi:format-list-checks"></ha-icon><p>Kies eerst welke boodschappenlijsten BonusScanner mag doorzoeken.</p><button class="primary go-settings">Naar instellingen</button></div>`;
+    else intro = `<div class="terms compact">${entry.todo_entities.map((id) => `<span class="term static"><ha-icon icon="mdi:format-list-checks"></ha-icon>${esc(friendly(this._hass, id))}</span>`).join("")}</div>`;
+
     let body;
-    if (this._tab === "list" && !entry.todo_entities.length) {
-      body = `<p class="empty">Kies eerst een of meer boodschappenlijsten via <i>Instellingen → Apparaten &amp; diensten → HA BonusScanner → Configureren</i>.</p>`;
-    } else if (this._tab === "keyword" && !entry.keywords.length) {
-      body = `<p class="empty">Nog geen vaste zoektermen. Voeg er hierboven een toe, bijvoorbeeld <i>koffie</i>.</p>`;
+    if (this._view === "deals" && !entry.keywords.length) {
+      body = `<div class="empty-state"><ha-icon icon="mdi:tag-search-outline"></ha-icon><p>Voeg hierboven je eerste zoekterm toe, bijvoorbeeld <b>koffie</b> of <b>pepsi max</b>.</p></div>`;
     } else if (!hits.length) {
-      body = `<p class="empty">Geen aanbiedingen gevonden${this._store ? ` bij ${esc(this._store)}` : ""}.</p>`;
+      body = `<div class="empty-state"><ha-icon icon="mdi:tag-off-outline"></ha-icon><p>Geen aanbiedingen gevonden${this._store ? ` bij ${esc(this._store)}` : ""}${this._query ? ` voor “${esc(this._query)}”` : ""}.</p></div>`;
     } else {
       const now = hits.filter((h) => !period(h).upcoming);
       const later = hits.filter((h) => period(h).upcoming);
       body = "";
-      if (now.length) body += `<h2 class="section">Nu geldig <span class="count">${now.length}</span></h2>${this._renderGroup(now, entry)}`;
-      if (later.length) body += `<h2 class="section">Binnenkort <span class="count">${later.length}</span></h2>${this._renderGroup(later, entry)}`;
+      if (now.length) body += `<h2>Nu geldig <span class="count">${now.length}</span></h2>${this._grid(now, entry)}`;
+      if (later.length) body += `<h2>Binnenkort <span class="count">${later.length}</span></h2>${this._grid(later, entry)}`;
     }
-    const admin = this._hass?.user?.is_admin;
-    const terms =
-      this._tab === "keyword"
-        ? entry.keywords
-            .map(
-              (k) =>
-                `<span class="chip static term">${esc(k)}${
-                  admin ? `<button class="remove-term" title="Verwijderen" data-entry="${esc(entry.entry_id)}" data-term="${esc(k)}">×</button>` : ""
-                }</span>`
-            )
-            .join("") +
-          (admin
-            ? `<form class="add-term" data-entry="${esc(entry.entry_id)}"><input name="term" placeholder="Zoekterm toevoegen…" autocomplete="off"><button type="submit">Toevoegen</button></form>`
-            : "")
-        : entry.todo_entities.map((id) => `<span class="chip static">${esc(this._name(id))}</span>`).join("");
-    const failed = entry.failed_stores.length
-      ? `<p class="warn">Niet gelukt bij de laatste update: ${esc(entry.failed_stores.join(", "))}</p>`
-      : "";
+
+    return `${intro}
+      <div class="toolbar-row">
+        <div class="search-wrap"><ha-icon icon="mdi:magnify"></ha-icon><input class="search" type="search" placeholder="Zoek in treffers…" value="${esc(this._query)}"></div>
+        ${
+          this._view === "deals"
+            ? `<label class="target"><ha-icon icon="mdi:playlist-plus"></ha-icon><select class="target-select">
+                <option value="${AUTO}" ${this._target === AUTO ? "selected" : ""}>Lijst per winkel</option>
+                ${lists.map((id) => `<option value="${esc(id)}" ${this._target === id ? "selected" : ""}>${esc(friendly(this._hass, id))}</option>`).join("")}
+              </select></label>`
+            : ""
+        }
+      </div>
+      <div class="chips">
+        <button class="chip ${this._store ? "" : "active"}" data-store="">Alle winkels</button>
+        ${stores.map((s) => `<button class="chip ${this._store === s ? "active" : ""}" data-store="${esc(s)}">${logoHtml(s, 20, icons)}${esc(s)}</button>`).join("")}
+      </div>
+      ${entry.failed_stores.length ? `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Niet bijgewerkt bij de laatste update: ${esc(entry.failed_stores.join(", "))}</p>` : ""}
+      ${body}`;
+  }
+
+  _settingsView(entry) {
+    if (!this._admin) return `<div class="empty-state"><ha-icon icon="mdi:shield-lock-outline"></ha-icon><p>Alleen beheerders kunnen de instellingen wijzigen.</p></div>`;
+    const icons = this._data?.icons || {};
+    const lists = todoLists(this._hass);
+    const allStores = entry.available_stores;
+    const allChecked = !entry.stores.length;
+    const disabled = this._saving ? "disabled" : "";
     return `
-      <section>
-        ${multi ? `<h1>${esc(entry.title)}</h1>` : ""}
-        <div class="terms"><span class="label">${this._tab === "keyword" ? "Zoektermen:" : "Lijsten:"}</span>${terms}</div>
-        ${failed}
-        ${body}
-        <p class="foot">${this._data?.version ? `Versie ${esc(this._data.version)}` : "Herstart Home Assistant om de nieuwe versie te laden"} · bron bijgewerkt: ${esc(entry.generated || "onbekend")} · winkels: ${esc(entry.stores.length ? entry.stores.join(", ") : "alle")}</p>
+      <section class="card">
+        <h3><ha-icon icon="mdi:tag-search-outline"></ha-icon>Vaste zoektermen</h3>
+        <p class="muted">Producten die altijd gezocht worden. Elk woord moet het begin van een woord in de titel zijn: <i>koffie</i> vindt ook <i>koffiebonen</i>.</p>
+        ${this._termsEditor(entry)}
+      </section>
+      <section class="card">
+        <h3><ha-icon icon="mdi:format-list-checks"></ha-icon>Boodschappenlijsten</h3>
+        <p class="muted">Voor openstaande items op deze lijsten wordt naar aanbiedingen gezocht. Een aantal vooraan (“2 melk”) wordt genegeerd.</p>
+        <div class="checks">
+          ${lists.length ? lists.map((id) => `<label class="check"><input type="checkbox" class="opt-list" value="${esc(id)}" ${entry.todo_entities.includes(id) ? "checked" : ""} ${disabled}><ha-icon icon="mdi:clipboard-list-outline"></ha-icon>${esc(friendly(this._hass, id))}</label>`).join("") : `<span class="muted">Geen to-do-lijsten gevonden. Maak er een aan met Local to-do.</span>`}
+        </div>
+      </section>
+      <section class="card">
+        <h3><ha-icon icon="mdi:store-outline"></ha-icon>Winkels die meedoen</h3>
+        <p class="muted">${allChecked ? "Alle winkels doen mee." : `${entry.stores.length} van ${allStores.length} winkels doen mee.`} <button class="link opt-all" ${disabled}>Alles aan</button></p>
+        <div class="checks stores">
+          ${allStores.map((s) => `<label class="check store"><input type="checkbox" class="opt-store" value="${esc(s)}" ${allChecked || entry.stores.includes(s) ? "checked" : ""} ${disabled}>${logoHtml(s, 24, icons)}<span>${esc(s)}</span>${entry.failed_stores.includes(s) ? `<ha-icon class="fail" icon="mdi:alert-outline" title="Laatste update mislukt"></ha-icon>` : ""}</label>`).join("")}
+        </div>
+      </section>
+      <section class="card">
+        <h3><ha-icon icon="mdi:calendar-week"></ha-icon>Welke week</h3>
+        <div class="segmented">
+          ${WEEKS.map(([v, l]) => `<button class="opt-week ${entry.week === v ? "active" : ""}" data-week="${v}" ${disabled}>${l}</button>`).join("")}
+        </div>
+      </section>
+      <section class="card">
+        <h3><ha-icon icon="mdi:database-outline"></ha-icon>Bron</h3>
+        <p class="muted">Standaard de openbare Bonusscanner-feed. Heb je een eigen fork, vul dan je eigen <code>deals.json</code>-URL in.</p>
+        <form class="opt-url-form"><input class="opt-url" type="url" value="${esc(entry.url)}"><button type="submit" ${disabled}>Opslaan</button></form>
+        <p class="muted small">Bron bijgewerkt: ${esc(entry.generated || "onbekend")} · ${esc(entry.available_stores.length)} winkels · versie ${esc(this._data?.version || "?")}</p>
+      </section>
+      <section class="card">
+        <h3><ha-icon icon="mdi:view-dashboard-outline"></ha-icon>Dashboardkaart</h3>
+        <p class="muted">Voeg op een dashboard de kaart <b>BonusScanner</b> toe, of gebruik deze YAML:</p>
+        <pre>type: custom:bonusscanner-card
+mode: beide        # vast, lijst of beide
+max_items: 5</pre>
       </section>`;
   }
 
+  // ---------- render ----------
   _render() {
     const entries = this._data?.entries || [];
-    const count = (tab) => entries.reduce((n, e) => n + (tab === "keyword" ? e.keyword_hits : e.list_hits).length, 0);
-    const stores = [...new Set(entries.flatMap((e) => this._allHits(e).map((h) => h.store)))].sort();
-    if (this._store && !stores.includes(this._store)) this._store = "";
-    const lists = this._todoLists();
-
-    // Focus en cursor van het zoekveld bewaren over een nieuwe render heen.
+    const entry = this._entry;
     const search = this.shadowRoot.querySelector(".search");
     const hadFocus = search && this.shadowRoot.activeElement === search;
     const caret = hadFocus ? search.selectionStart : null;
 
     let content;
-    if (this._error) content = `<p class="warn">Fout: ${esc(this._error)}</p>`;
-    else if (!this._data) content = `<p class="empty">Laden…</p>`;
-    else if (!entries.length) content = `<p class="empty">De integratie is nog niet ingesteld of niet geladen.</p>`;
-    else content = entries.map((e) => this._renderEntry(e, entries.length > 1)).join("");
+    if (this._error) content = `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Fout: ${esc(this._error)}</p>`;
+    else if (!this._data) content = `<div class="empty-state"><ha-icon icon="mdi:loading" class="spin"></ha-icon><p>Laden…</p></div>`;
+    else if (!entry) content = `<div class="empty-state"><ha-icon icon="mdi:puzzle-outline"></ha-icon><p>HA BonusScanner is nog niet ingesteld of niet geladen.</p></div>`;
+    else content = this._view === "settings" ? this._settingsView(entry) : this._dealsView(entry);
+
+    const tab = (id, icon, label, count) =>
+      `<button class="tab ${this._view === id ? "active" : ""}" data-view="${id}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span>${count !== undefined ? `<span class="badge">${count}</span>` : ""}</button>`;
 
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: block; background: var(--primary-background-color); min-height: 100vh; color: var(--primary-text-color); }
-        .toolbar { display: flex; align-items: center; height: var(--header-height, 56px); padding: 0 12px; gap: 8px;
-          background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff);
-          font-size: 20px; position: sticky; top: 0; z-index: 2; }
-        .toolbar .grow { flex: 1; }
-        .toolbar button { background: none; border: 1px solid currentColor; color: inherit; border-radius: 16px; padding: 4px 12px; cursor: pointer; font: inherit; font-size: 14px; }
-        .wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
-        .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-        .tab { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--divider-color); background: var(--card-background-color);
-          color: inherit; cursor: pointer; font: inherit; font-weight: 500; }
-        .tab.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
-        .search { width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--divider-color);
-          background: var(--card-background-color); color: inherit; font: inherit; margin-bottom: 12px; }
-        .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
-        .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--divider-color); border-radius: 16px; padding: 3px 10px 3px 4px;
-          background: var(--card-background-color); color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
-        .chip.all { padding-left: 10px; }
-        .chip.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
-        .chip.static { cursor: default; background: var(--secondary-background-color); padding-left: 10px; }
-        .terms { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-        .term { gap: 4px; padding-right: 4px; }
-        .remove-term { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; border-radius: 50%; }
-        .remove-term:hover { color: var(--error-color, #db4437); }
-        .add-term { display: inline-flex; gap: 4px; }
-        .add-term input { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 16px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; width: 170px; }
-        .add-term button { font: inherit; font-size: 13px; border: none; border-radius: 16px; padding: 3px 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; }
-        .label { font-size: 13px; color: var(--secondary-text-color); align-self: center; }
-        select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; }
-        .target { margin-left: auto; font-size: 13px; color: var(--secondary-text-color); display: flex; gap: 6px; align-items: center; }
-        ha-card { display: block; margin-bottom: 16px; padding: 8px 16px; border-radius: var(--ha-card-border-radius, 12px);
-          background: var(--ha-card-background, var(--card-background-color)); box-shadow: var(--ha-card-box-shadow, none);
-          border: 1px solid var(--divider-color); }
-        h1 { font-size: 20px; margin: 16px 0 8px; }
-        h2.section { font-size: 15px; font-weight: 500; margin: 20px 0 8px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
-        .store { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 16px; font-weight: 500; }
-        .count { font-size: 12px; color: var(--secondary-text-color); font-weight: normal; }
-        .logo { position: relative; display: inline-flex; flex: none; border-radius: 8px; overflow: hidden; background: var(--logo-color); }
-        .logo .initials { margin: auto; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
-        .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; }
-        .logo img.ok { display: block; }
-        .logo img.glyph { background: transparent; padding: 15%; box-sizing: border-box; }
-        .logo ha-icon.brand { margin: auto; color: #fff; display: flex; }
+        :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
+          font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); --radius: var(--ha-card-border-radius, 12px); }
+        ${LOGO_CSS}
+        ha-icon { --mdc-icon-size: 18px; display: inline-flex; }
+        .topbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; height: var(--header-height, 56px); padding: 0 8px 0 4px;
+          background: var(--app-header-background-color, var(--primary-background-color)); color: var(--app-header-text-color, var(--primary-text-color));
+          border-bottom: var(--app-header-border-bottom, 1px solid var(--divider-color)); }
+        .topbar .title { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 400; min-width: 0; }
+        .topbar .title .mark { flex: none; width: 28px; height: 28px; border-radius: 8px; background: #ff6f00; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+        .topbar .sub { font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .icon-btn { background: none; border: none; color: inherit; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+        .icon-btn:hover { background: rgba(127,127,127,.15); }
+        .icon-btn ha-icon { --mdc-icon-size: 22px; }
+        .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+        .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
+        .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card-background-color); border: 1px solid var(--divider-color); margin-bottom: 16px; width: fit-content; max-width: 100%; overflow-x: auto; box-sizing: border-box; }
+        .tab { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; color: var(--secondary-text-color); padding: 8px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 500; white-space: nowrap; }
+        .tab.active { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .badge { font-size: 12px; min-width: 20px; padding: 0 6px; border-radius: 10px; background: rgba(127,127,127,.18); }
+        .tab.active .badge { background: rgba(255,255,255,.25); }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .stat { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--divider-color); }
+        .stat ha-icon { --mdc-icon-size: 22px; flex: none; width: 40px; height: 40px; border-radius: 50%; align-items: center; justify-content: center; background: rgba(var(--rgb-primary-color, 3,169,244), .12); color: var(--primary-color); }
+        .stat.warn ha-icon { background: rgba(var(--rgb-error-color, 219,68,55), .12); color: var(--error-color, #db4437); }
+        .stat-value { font-size: 22px; font-weight: 500; line-height: 1.1; }
+        .stat-label { font-size: 12px; color: var(--secondary-text-color); }
+        .terms { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+        .term { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px; background: rgba(var(--rgb-primary-color, 3,169,244), .12); color: var(--primary-color); font-size: 14px; font-weight: 500; }
+        .term.static { padding-right: 12px; background: var(--secondary-background-color); color: var(--primary-text-color); font-weight: 400; gap: 6px; }
+        .remove-term { border: none; background: none; color: inherit; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+        .remove-term:hover { background: rgba(127,127,127,.2); }
+        .remove-term ha-icon { --mdc-icon-size: 14px; }
+        .add-term { display: inline-flex; gap: 6px; }
+        .add-term input, .opt-url, .search { font: inherit; color: inherit; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 999px; padding: 7px 14px; outline: none; }
+        .add-term input:focus, .opt-url:focus, .search:focus { border-color: var(--primary-color); }
+        .add-term input { width: 220px; font-size: 14px; }
+        button.primary, .add-term button, .opt-url-form button { display: inline-flex; align-items: center; gap: 4px; border: none; border-radius: 999px; padding: 7px 14px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; font: inherit; font-size: 14px; font-weight: 500; }
+        .toolbar-row { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+        .search-wrap { position: relative; flex: 1; min-width: 200px; }
+        .search-wrap ha-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--secondary-text-color); }
+        .search { width: 100%; box-sizing: border-box; padding-left: 38px; }
+        .target { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-text-color); }
+        select { font: inherit; color: inherit; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 999px; padding: 7px 12px; }
+        .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; scrollbar-width: thin; }
+        .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+        .chip:first-child { padding-left: 12px; }
+        .chip.active { border-color: var(--primary-color); background: rgba(var(--rgb-primary-color, 3,169,244), .12); color: var(--primary-color); font-weight: 500; }
         .chip .logo { border-radius: 50%; }
-        .hit { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider-color); }
-        .main { flex: 1; min-width: 0; }
-        .title a { color: inherit; text-decoration: none; } .title a:hover { text-decoration: underline; }
-        .title { font-weight: 500; }
-        .deal { color: var(--primary-color); font-size: 14px; }
-        .pct { background: var(--error-color, #db4437); color: #fff; border-radius: 4px; padding: 0 4px; font-size: 12px; }
-        .meta, .why, .foot { font-size: 12px; color: var(--secondary-text-color); }
-        .period { font-weight: 500; }
-        .period.urgent { color: var(--error-color, #db4437); }
-        .period.upcoming { color: var(--info-color, #039be5); }
-        .side { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-        .price { font-weight: 600; } .was { font-size: 12px; color: var(--secondary-text-color); }
-        .add { margin-top: 4px; border: none; border-radius: 12px; padding: 4px 10px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
-        .add[disabled] { background: var(--disabled-color, #bbb); cursor: default; }
-        .empty { color: var(--secondary-text-color); padding: 16px 0; }
-        .warn { color: var(--warning-color, #ffa600); font-size: 13px; }
+        h2 { font-size: 13px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--secondary-text-color); margin: 20px 0 10px; }
+        .count { font-weight: 400; opacity: .8; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+        .deal { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: var(--radius); background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--divider-color); box-shadow: var(--ha-card-box-shadow, none); }
+        .deal header { display: flex; align-items: center; gap: 8px; }
+        .deal-store { flex: 1; font-size: 13px; color: var(--secondary-text-color); font-weight: 500; }
+        .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--secondary-background-color); color: var(--secondary-text-color); white-space: nowrap; }
+        .pill.urgent { background: rgba(var(--rgb-error-color, 219,68,55), .14); color: var(--error-color, #db4437); font-weight: 500; }
+        .pill.upcoming { background: rgba(var(--rgb-info-color, 3,155,229), .14); color: var(--info-color, #039be5); }
+        .deal-title { font-size: 15px; font-weight: 500; line-height: 1.3; }
+        .deal-title a { color: inherit; text-decoration: none; } .deal-title a:hover { text-decoration: underline; }
+        .deal-offer { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .offer { font-size: 13px; font-weight: 500; color: var(--primary-color); }
+        .pct { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--error-color, #db4437); color: #fff; }
+        .size { font-size: 12px; color: var(--secondary-text-color); }
+        .deal-why { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--secondary-text-color); }
+        .deal-why ha-icon { --mdc-icon-size: 14px; }
+        .deal footer { margin-top: auto; padding-top: 6px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+        .prices { display: flex; align-items: baseline; gap: 6px; }
+        .price { font-size: 20px; font-weight: 600; }
+        .was { font-size: 13px; color: var(--secondary-text-color); text-decoration: line-through; }
+        .add { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--primary-color); background: none; color: var(--primary-color); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
+        .add:hover { background: rgba(var(--rgb-primary-color, 3,169,244), .1); }
+        .add[disabled] { border-color: var(--divider-color); color: var(--secondary-text-color); cursor: default; background: none; }
+        .on-list { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--success-color, #43a047); }
+        .empty-state { text-align: center; padding: 48px 16px; color: var(--secondary-text-color); }
+        .empty-state ha-icon { --mdc-icon-size: 48px; opacity: .6; }
+        .warn { display: flex; align-items: center; gap: 6px; color: var(--warning-color, #ffa600); font-size: 13px; }
+        .muted { color: var(--secondary-text-color); font-size: 14px; margin: 4px 0 12px; }
+        .small { font-size: 12px; margin-bottom: 0; }
+        .card { padding: 16px 20px; margin-bottom: 16px; border-radius: var(--radius); background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--divider-color); }
+        .card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 16px; font-weight: 500; }
+        .card h3 ha-icon { color: var(--primary-color); --mdc-icon-size: 20px; }
+        .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+        .check { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--divider-color); cursor: pointer; }
+        .check:hover { background: var(--secondary-background-color); }
+        .check input { accent-color: var(--primary-color); width: 16px; height: 16px; margin: 0; }
+        .check .fail { color: var(--warning-color, #ffa600); margin-left: auto; }
+        .link { border: none; background: none; color: var(--primary-color); cursor: pointer; font: inherit; padding: 0; }
+        .segmented { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
+        .segmented button { border: none; background: none; color: inherit; padding: 8px 16px; cursor: pointer; font: inherit; }
+        .segmented button.active { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .opt-url-form { display: flex; gap: 8px; }
+        .opt-url { flex: 1; min-width: 0; }
+        pre { background: var(--secondary-background-color); padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-x: auto; margin: 0; }
+        @media (max-width: 600px) { .wrap { padding: 12px; } .tab span:not(.badge) { display: none; } .add-term input { width: 150px; } .topbar .sub { display: none; } }
       </style>
-      <div class="toolbar">
+      <div class="topbar">
         <ha-menu-button></ha-menu-button>
-        <span class="grow">BonusScanner</span>
-        <button class="refresh" ${this._busy ? "disabled" : ""}>${this._busy ? "Bezig…" : "Vernieuwen"}</button>
+        <div class="title"><span class="mark"><ha-icon icon="mdi:percent"></ha-icon></span>BonusScanner${entry?.generated ? `<span class="sub">bijgewerkt ${esc(entry.generated.replace("T", " "))}</span>` : ""}</div>
+        ${entries.length > 1 ? `<select class="entry-select">${entries.map((e) => `<option value="${esc(e.entry_id)}" ${e.entry_id === entry?.entry_id ? "selected" : ""}>${esc(e.title)}</option>`).join("")}</select>` : ""}
+        <button class="icon-btn refresh" title="Vernieuwen" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:refresh" class="${this._busy ? "spin" : ""}"></ha-icon></button>
       </div>
       <div class="wrap">
-        <div class="tabs">
-          <button class="tab ${this._tab === "keyword" ? "active" : ""}" data-tab="keyword">Vaste zoektermen (${count("keyword")})</button>
-          <button class="tab ${this._tab === "list" ? "active" : ""}" data-tab="list">Boodschappenlijst (${count("list")})</button>
-        </div>
-        <input class="search" type="search" placeholder="Zoek in treffers…" value="${esc(this._query)}">
-        <div class="filters">
-          <button class="chip all ${this._store ? "" : "active"}" data-store="">Alle winkels</button>
-          ${stores.map((s) => `<button class="chip ${this._store === s ? "active" : ""}" data-store="${esc(s)}">${logoHtml(s, 20)}${esc(s)}</button>`).join("")}
-          ${
-            this._tab === "keyword"
-              ? `<label class="target">Op lijst zetten in
-                  <select class="target-select">
-                    <option value="${AUTO}" ${this._target === AUTO ? "selected" : ""}>lijst per winkel (automatisch)</option>
-                    ${lists.map((id) => `<option value="${esc(id)}" ${this._target === id ? "selected" : ""}>${esc(this._name(id))}</option>`).join("")}
-                  </select></label>`
-              : ""
-          }
-        </div>
+        ${entry ? this._stats(entry) : ""}
+        <nav class="tabs">
+          ${tab("deals", "mdi:tag-outline", "Aanbiedingen", entry?.keyword_hits.length)}
+          ${tab("list", "mdi:cart-outline", "Boodschappenlijst", entry?.list_hits.length)}
+          ${tab("settings", "mdi:cog-outline", "Instellingen")}
+        </nav>
         ${content}
       </div>`;
 
+    this._bind(entry, hadFocus, caret);
+  }
+
+  _bind(entry, hadFocus, caret) {
     const root = this.shadowRoot;
+    const $$ = (sel) => root.querySelectorAll(sel);
     const menu = root.querySelector("ha-menu-button");
-    if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
-
-    // Logo's: probeer de volgende bron, en val anders terug op de beginletters.
-    root.querySelectorAll(".logo img").forEach((img) => {
-      img.addEventListener("error", () => {
-        const rest = JSON.parse(img.dataset.sources || "[]");
-        if (rest.length) {
-          img.dataset.sources = JSON.stringify(rest.slice(1));
-          img.src = rest[0];
-        } else {
-          img.removeAttribute("src");
-        }
-      });
-      // Heel kleine favicons (bv. 1×1-plaatjes) tellen niet.
-      img.addEventListener("load", () => {
-        if (img.naturalWidth < 8) img.dispatchEvent(new Event("error"));
-        else {
-          img.classList.toggle("glyph", img.src.startsWith(ICON_BASE));
-          img.classList.add("ok");
-        }
-      });
-    });
-
-    const newSearch = root.querySelector(".search");
-    if (hadFocus) {
-      newSearch.focus();
-      newSearch.setSelectionRange(caret, caret);
+    if (menu) {
+      menu.hass = this._hass;
+      menu.narrow = this._narrow;
     }
-    newSearch.addEventListener("input", (ev) => { this._query = ev.target.value; this._render(); });
-    root.querySelectorAll(".remove-term").forEach((b) =>
+    wireLogos(root);
+
+    root.querySelector(".refresh")?.addEventListener("click", () => this._load(true));
+    root.querySelector(".entry-select")?.addEventListener("change", (ev) => {
+      this._entryId = ev.target.value;
+      this._render();
+    });
+    $$(".tab").forEach((b) => b.addEventListener("click", () => { this._view = b.dataset.view; this._store = ""; this._render(); }));
+    root.querySelector(".go-settings")?.addEventListener("click", () => { this._view = "settings"; this._render(); });
+
+    const search = root.querySelector(".search");
+    if (search) {
+      if (hadFocus) {
+        search.focus();
+        search.setSelectionRange(caret, caret);
+      }
+      search.addEventListener("input", (ev) => { this._query = ev.target.value; this._render(); });
+    }
+    root.querySelector(".target-select")?.addEventListener("change", (ev) => { this._target = ev.target.value; });
+    $$(".chip[data-store]").forEach((b) => b.addEventListener("click", () => { this._store = b.dataset.store; this._render(); }));
+    $$(".add").forEach((b) =>
       b.addEventListener("click", () => {
-        const entry = entries.find((e) => e.entry_id === b.dataset.entry);
-        if (entry) this._setKeywords(entry.entry_id, entry.keywords.filter((k) => k !== b.dataset.term));
+        const hit = entry?.keyword_hits[Number(b.dataset.idx)];
+        if (hit) this._add(hit, entry);
       })
     );
-    root.querySelectorAll(".add-term").forEach((form) =>
+
+    if (!entry) return;
+    $$(".remove-term").forEach((b) =>
+      b.addEventListener("click", () => this._save({ keywords: entry.keywords.filter((k) => k !== b.dataset.term) }))
+    );
+    $$(".add-term").forEach((form) =>
       form.addEventListener("submit", (ev) => {
         ev.preventDefault();
-        const entry = entries.find((e) => e.entry_id === form.dataset.entry);
         const value = form.elements.term.value.trim();
-        if (entry && value) this._setKeywords(entry.entry_id, [...entry.keywords, value]);
+        if (value) this._save({ keywords: [...entry.keywords, value] });
       })
     );
-    root.querySelector(".refresh")?.addEventListener("click", () => this._load(true));
-    root.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
-    root.querySelectorAll(".chip[data-store]").forEach((b) => b.addEventListener("click", () => { this._store = b.dataset.store; this._render(); }));
-    root.querySelector(".target-select")?.addEventListener("change", (ev) => { this._target = ev.target.value; });
-    root.querySelectorAll(".add").forEach((b) =>
-      b.addEventListener("click", () => {
-        const entry = entries.find((e) => e.entry_id === b.dataset.entry);
-        const hit = entry?.keyword_hits[Number(b.dataset.idx)];
-        if (hit) this._add(hit, entry, this._hitKey(entry, hit));
+    $$(".opt-list").forEach((cb) =>
+      cb.addEventListener("change", () => this._save({ todo_entities: [...$$(".opt-list")].filter((c) => c.checked).map((c) => c.value) }))
+    );
+    $$(".opt-store").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        const checked = [...$$(".opt-store")].filter((c) => c.checked).map((c) => c.value);
+        if (!checked.length) {
+          toast(this, "Laat minstens één winkel meedoen.");
+          cb.checked = true;
+          return;
+        }
+        this._save({ stores: checked.length === entry.available_stores.length ? [] : checked });
       })
     );
+    root.querySelector(".opt-all")?.addEventListener("click", () => this._save({ stores: [] }));
+    $$(".opt-week").forEach((b) => b.addEventListener("click", () => this._save({ week: b.dataset.week })));
+    root.querySelector(".opt-url-form")?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const url = root.querySelector(".opt-url").value.trim();
+      if (url) this._save({ url });
+    });
   }
 }
 

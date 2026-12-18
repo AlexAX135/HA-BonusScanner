@@ -31,6 +31,13 @@ from custom_components.bonusscanner.const import (
 FROZEN = "2026-12-18 12:00:00+01:00"
 
 
+@pytest.fixture(autouse=True)
+def no_icon_downloads():
+    """Geen echte iconen ophalen in tests."""
+    with patch("custom_components.bonusscanner.icons.IconManager.async_update"):
+        yield
+
+
 @pytest.fixture
 def fake_todo(hass: HomeAssistant):
     """Een nep-to-do-lijst met get_items."""
@@ -60,35 +67,18 @@ async def test_full_flow(hass: HomeAssistant, aioclient_mock, payload_text) -> N
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_NAME: "Boodschappen", CONF_URL: DEFAULT_URL}
-    )
-    assert result["step_id"] == "filters"
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {CONF_KEYWORDS: [" "], CONF_TODO_ENTITIES: [], CONF_STORES: [], CONF_WEEK: "deze"},
-    )
-    assert result["errors"] == {"base": "no_terms"}
-
     with patch("custom_components.bonusscanner.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {
-                CONF_KEYWORDS: ["Koffie", "koffie"],
-                CONF_TODO_ENTITIES: ["todo.albert_heijn"],
-                CONF_STORES: ["PLUS"],
-                CONF_WEEK: "beide",
-            },
+            result["flow_id"], {CONF_NAME: "Boodschappen", CONF_URL: DEFAULT_URL}
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Boodschappen"
     assert result["data"] == {CONF_URL: DEFAULT_URL}
     assert result["options"] == {
-        CONF_KEYWORDS: ["koffie"],
-        CONF_TODO_ENTITIES: ["todo.albert_heijn"],
-        CONF_STORES: ["PLUS"],
-        CONF_WEEK: "beide",
+        CONF_KEYWORDS: [],
+        CONF_TODO_ENTITIES: [],
+        CONF_STORES: [],
+        CONF_WEEK: "deze",
     }
 
 
@@ -147,7 +137,8 @@ async def test_setup_sensors_panel_ws_and_options(
     data = msg["result"]["entries"][0]
     assert len(data["keyword_hits"]) == 2
     assert len(data["list_hits"]) == 1
-    assert msg["result"]["version"] == "0.4.0"
+    assert msg["result"]["version"] == "0.5.0"
+    assert "icons" in msg["result"]
 
     # Vaste zoektermen wijzigen vanuit het paneel.
     await client.send_json_auto_id(
@@ -173,18 +164,43 @@ async def test_setup_sensors_panel_ws_and_options(
     assert hass.states.get("sensor.bonusscanner_shopping_list").state == "2"
     assert aioclient_mock.call_count == calls
 
-    # Opties aanpassen herlaadt de entry met nieuwe filters.
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["step_id"] == "init"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_KEYWORDS: ["pepsi"], CONF_TODO_ENTITIES: [], CONF_STORES: [], CONF_WEEK: "beide"},
+    # Alle instellingen via het paneel.
+    await client.send_json_auto_id(
+        {
+            "type": f"{DOMAIN}/set_options",
+            "entry_id": entry.entry_id,
+            "keywords": ["pepsi"],
+            "todo_entities": [],
+            "stores": ["Albert Heijn"],
+            "week": "beide",
+        }
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert entry.options == {
+        CONF_KEYWORDS: ["pepsi"],
+        CONF_TODO_ENTITIES: [],
+        CONF_STORES: ["Albert Heijn"],
+        CONF_WEEK: "beide",
+    }
     deals = hass.states.get("sensor.bonusscanner_fixed_search_terms").attributes["deals"]
     assert {d["title"] for d in deals} == {"Pepsi Max 1,5 liter", "Pepsi Regular"}
     assert hass.states.get("sensor.bonusscanner_shopping_list").state == "0"
+    # Lijst niet meer gevolgd: wijziging triggert geen nieuwe zoekactie meer.
+    fake_todo["todo.albert_heijn"].append("pepsi")
+    hass.states.async_set("todo.albert_heijn", "4")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("sensor.bonusscanner_shopping_list").state == "0"
+
+    # Onbereikbare nieuwe bron wordt geweigerd.
+    aioclient_mock.get("https://example.org/kapot.json", status=500)
+    await client.send_json_auto_id(
+        {"type": f"{DOMAIN}/set_options", "entry_id": entry.entry_id, "url": "https://example.org/kapot.json"}
+    )
+    msg = await client.receive_json()
+    assert not msg["success"]
+    assert msg["error"]["code"] == "cannot_connect"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
