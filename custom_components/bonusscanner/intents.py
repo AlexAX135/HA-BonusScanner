@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import defaultdict
 import logging
 from pathlib import Path
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -63,15 +64,33 @@ def _saving(hit: dict[str, Any]) -> float:
     return 0.0
 
 
+_ORDINALS = ("Eén", "Twee", "Drie", "Vier", "Vijf")
+_PARENS = re.compile(r"\s*\([^)]*\)")
+_CAPS = re.compile(r"\b[A-Z]{4,}\b")
+
+
+def speak(text: Any) -> str:
+    """Maak tekst geschikt om voor te lezen."""
+    out = _PARENS.sub("", str(text or ""))  # "(Bijv. Premium pilsener blik)"
+    out = out.replace("*", "").replace("€", "").replace("%", " procent")
+    out = re.sub(r"\s*\+\s*", " plus ", out)  # 1+1 gratis
+    out = re.sub(r"\b(\d+)e\b", r"\1de", out)  # 2e gratis
+    out = _CAPS.sub(lambda m: m[0].capitalize(), out)  # PLUS, SPAR
+    return " ".join(out.split()).strip(" ,.")
+
+
 def _spoken(hit: dict[str, Any]) -> str:
+    """Eén aanbieding als losse zin: winkel vooraan, dan product en actie."""
     deal = hit.get("deal_text") or (_euro(hit.get("price_now")) and f"voor {_euro(hit.get('price_now'))}")
-    return f"{hit.get('title')} bij {hit.get('store')}{', ' + deal if deal else ''}"
+    deal = speak(deal)
+    return f"bij {speak(hit.get('store'))}: {speak(hit.get('title'))}{', ' + deal if deal else ''}."
 
 
-def _join(parts: list[str]) -> str:
-    if len(parts) <= 1:
-        return "".join(parts)
-    return ", ".join(parts[:-1]) + " en " + parts[-1]
+def _enumerate(parts: list[str]) -> str:
+    """Genummerde zinnen, zodat duidelijk is waar de volgende aanbieding begint."""
+    if len(parts) == 1:
+        return parts[0][0].upper() + parts[0][1:]
+    return " ".join(f"{_ORDINALS[i]}, {p}" for i, p in enumerate(parts))
 
 
 def _best(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -117,13 +136,18 @@ class DealsIntent(_Base):
         for entry in self._entries_or_error(intent_obj):
             hits += entry.runtime_data.data.list_hits + entry.runtime_data.data.keyword_hits
         hits = _best(_filter_store(hits, store))
-        where = f" bij {store}" if store else ""
+        where = f" bij {speak(store)}" if store else ""
         if not hits:
             return _say(intent_obj, f"Ik zie nu geen aanbiedingen{where} voor je zoektermen of boodschappenlijst.")
         top = [_spoken(h) for h in hits[:MAX_SPOKEN]]
-        more = f" En nog {len(hits) - MAX_SPOKEN} meer in BonusScanner." if len(hits) > MAX_SPOKEN else ""
         noun = "aanbieding" if len(hits) == 1 else "aanbiedingen"
-        return _say(intent_obj, f"Ik heb {len(hits)} {noun}{where} voor je. {_join(top)}.{more}")
+        intro = f"Ik heb {len(hits)} {noun}{where} voor je."
+        if len(hits) > MAX_SPOKEN:
+            intro += f" Dit zijn de beste {len(top)}."
+            more = f" De andere {len(hits) - MAX_SPOKEN} staan in BonusScanner."
+        else:
+            more = ""
+        return _say(intent_obj, f"{intro} {_enumerate(top)}{more}")
 
 
 class SearchIntent(_Base):
@@ -149,12 +173,13 @@ class SearchIntent(_Base):
                 match_deals, source, keyword_terms([product]), stores, options.get(CONF_WEEK, WEEK_THIS)
             )
         hits = _best(hits)
-        where = f" bij {store}" if store else ""
+        where = f" bij {speak(store)}" if store else ""
         if not hits:
             return _say(intent_obj, f"Nee, {product} is nu niet in de aanbieding{where}.")
         top = [_spoken(h) for h in hits[:MAX_SPOKEN]]
         more = f" Er zijn nog {len(hits) - MAX_SPOKEN} andere." if len(hits) > MAX_SPOKEN else ""
-        return _say(intent_obj, f"Ja, {product} is in de aanbieding{where}: {_join(top)}.{more}")
+        count = f"{len(hits)} aanbiedingen" if len(hits) > 1 else "1 aanbieding"
+        return _say(intent_obj, f"Ja, voor {product}{where} heb ik {count}. {_enumerate(top)}{more}")
 
 
 class ListDealsIntent(_Base):
@@ -171,11 +196,12 @@ class ListDealsIntent(_Base):
         parts = []
         for item, hits in sorted(per_item.items(), key=lambda kv: -_discount(_best(kv[1])[0])):
             best = _best(hits)[0]
-            parts.append(f"{item} bij {best.get('store')}{', ' + best['deal_text'] if best.get('deal_text') else ''}")
+            deal = speak(best.get("deal_text"))
+            parts.append(f"{speak(item)}, bij {speak(best.get('store'))}{': ' + deal if deal else ''}.")
         count = len(parts)
-        more = f" En nog {count - MAX_SPOKEN}." if count > MAX_SPOKEN else ""
+        more = f" En nog {count - MAX_SPOKEN} in BonusScanner." if count > MAX_SPOKEN else ""
         noun = "item" if count == 1 else "items"
-        return _say(intent_obj, f"{count} {noun} van je lijst {'is' if count == 1 else 'zijn'} in de aanbieding: {_join(parts[:MAX_SPOKEN])}.{more}")
+        return _say(intent_obj, f"{count} {noun} van je lijst {'is' if count == 1 else 'zijn'} in de aanbieding. {_enumerate(parts[:MAX_SPOKEN])}{more}")
 
 
 class CheapestIntent(_Base):
@@ -198,11 +224,12 @@ class CheapestIntent(_Base):
             key=lambda r: (-r[1], -r[2]),
         )
         store, count, saving = ranking[0]
+        store = speak(store)
         text = f"Bij {store}: daar {'is' if count == 1 else 'zijn'} {count} {'item' if count == 1 else 'items'} van je lijst in de aanbieding"
         text += f" en bespaar je ongeveer {_euro(saving)}." if saving else "."
         if len(ranking) > 1:
             nxt, ncount, _ = ranking[1]
-            text += f" Daarna {nxt} met {ncount}."
+            text += f" Daarna {speak(nxt)}, met {ncount}."
         return _say(intent_obj, text)
 
 

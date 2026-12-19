@@ -60,18 +60,18 @@ async def _ask(hass, name, **slots) -> str:
 @pytest.mark.freeze_time(FROZEN)
 async def test_intents(hass: HomeAssistant, entry) -> None:
     text = await _ask(hass, "BonusScannerDeals")
-    assert text.startswith("Ik heb 3 aanbiedingen voor je. Douwe Egberts Aroma Rood koffiebonen bij Albert Heijn, 1+1 gratis")
+    assert text.startswith("Ik heb 3 aanbiedingen voor je. Eén, bij Albert Heijn: Douwe Egberts Aroma Rood koffiebonen, 1 plus 1 gratis. Twee, bij ")
 
     assert "Ik zie nu geen aanbiedingen bij Vomar" in await _ask(hass, "BonusScannerDeals", store="Vomar")
 
     text = await _ask(hass, "BonusScannerSearch", product="pepsi")
-    assert text == "Ja, pepsi is in de aanbieding: Pepsi Regular bij Albert Heijn, voor 1,50 euro."
+    assert text == "Ja, voor pepsi heb ik 1 aanbieding. Bij Albert Heijn: Pepsi Regular, voor 1,50 euro."
     # Pepsi Max is pas volgende week in de aanbieding (week-instelling: deze week).
     assert "niet in de aanbieding" in await _ask(hass, "BonusScannerSearch", product="pepsi max")
     assert await _ask(hass, "BonusScannerSearch", product="kaviaar") == "Nee, kaviaar is nu niet in de aanbieding."
 
     text = await _ask(hass, "BonusScannerListDeals")
-    assert text.startswith("1 item van je lijst is in de aanbieding: 2 pepsi bij Albert Heijn")
+    assert text == "1 item van je lijst is in de aanbieding. 2 pepsi, bij Albert Heijn."
 
     text = await _ask(hass, "BonusScannerCheapest")
     assert text.startswith("Bij Albert Heijn: daar is 1 item van je lijst in de aanbieding")
@@ -106,6 +106,16 @@ async def test_sentences_install_and_remove(hass: HomeAssistant, entry, hass_ws_
     assert not msg["success"] and msg["error"]["code"] == "assist_failed"
     assert target.read_text(encoding="utf-8") == "language: nl\n"
     target.unlink()
+
+
+def test_speak() -> None:
+    from custom_components.bonusscanner.intents import speak
+
+    assert speak("Heineken en Amstel 0.0% (Bijv. Premium pilsener blik)") == "Heineken en Amstel 0.0 procent"
+    assert speak("Alle Grolsch multipacks*") == "Alle Grolsch multipacks"
+    assert speak("PLUS") == "Plus"
+    assert speak("1+1 gratis") == "1 plus 1 gratis"
+    assert speak("2e halve prijs") == "2de halve prijs"
 
 
 @pytest.mark.parametrize(

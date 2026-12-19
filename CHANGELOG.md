@@ -4,6 +4,14 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.9.2]
+
+### Verbeterd
+- Assist-antwoorden zijn duidelijker: elke aanbieding is een eigen genummerde zin met de winkel
+  vooraan ("Eén, bij Albert Heijn: …. Twee, bij Plus: …").
+- Betere uitspraak: "PLUS" wordt "Plus", "1+1" wordt "1 plus 1" en "%" wordt "procent";
+  sterretjes en toelichtingen tussen haakjes worden niet voorgelezen.
+
 ## [0.9.1]
 
 ### Verbeterd
