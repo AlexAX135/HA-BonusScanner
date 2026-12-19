@@ -106,3 +106,24 @@ async def test_sentences_install_and_remove(hass: HomeAssistant, entry, hass_ws_
     assert not msg["success"] and msg["error"]["code"] == "assist_failed"
     assert target.read_text(encoding="utf-8") == "language: nl\n"
     target.unlink()
+
+
+@pytest.mark.parametrize(
+    ("sentence", "intent_name", "slots"),
+    [
+        ("wat is er in de aanbieding", "BonusScannerDeals", {}),
+        ("wat is er deze week in de bonus bij de Jumbo", "BonusScannerDeals", {"store": "Jumbo"}),
+        ("is cola zero in de aanbieding bij Lidl", "BonusScannerSearch", {"product": "cola zero", "store": "Lidl"}),
+        ("zijn er aanbiedingen voor pindakaas", "BonusScannerSearch", {"product": "pindakaas"}),
+        ("wat van mijn boodschappenlijst is in de aanbieding", "BonusScannerListDeals", {}),
+        ("waar is mijn boodschappenlijst het goedkoopst", "BonusScannerCheapest", {}),
+    ],
+)
+def test_sentences(sentence, intent_name, slots) -> None:
+    hassil = pytest.importorskip("hassil")
+    from custom_components.bonusscanner.intents import SENTENCES_FILE
+
+    text = SENTENCES_FILE.read_text(encoding="utf-8").replace("      - __STORES__", '      - "Jumbo"\n      - "Lidl"')
+    result = hassil.recognize(sentence, hassil.Intents.from_dict(yaml.safe_load(text)))
+    assert result is not None and result.intent.name == intent_name
+    assert {k: v.value for k, v in result.entities.items()} == slots
