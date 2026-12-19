@@ -2,18 +2,126 @@
   "generated": "2026-12-18T15:08",
   "today": "2026-12-18",
   "stores": {
-    "Albert Heijn": {"ok": true, "count": 3},
-    "Lidl": {"ok": true, "count": 1},
-    "PLUS": {"ok": true, "count": 1},
-    "Vomar": {"ok": false, "count": 0}
+    "Albert Heijn": {
+      "ok": true,
+      "count": 3
+    },
+    "Lidl": {
+      "ok": true,
+      "count": 1
+    },
+    "PLUS": {
+      "ok": true,
+      "count": 1
+    },
+    "Vomar": {
+      "ok": false,
+      "count": 0
+    }
   },
   "warnings": [],
   "deals": [
-    {"store": "Albert Heijn", "title": "Douwe Egberts Aroma Rood koffiebonen", "deal_text": "1+1 gratis", "price_now": 9.99, "price_was": 19.98, "size": "500 g", "valid_from": "2026-12-15", "valid_until": "2026-12-21", "discount_pct": 50, "week": "deze", "url": "https://example.org/1", "key": "de aroma rood", "image": "https://example.org/big.jpg"},
-    {"store": "Albert Heijn", "title": "Pepsi Max 1,5 liter", "deal_text": "2 voor 3,00", "price_now": 1.5, "price_was": 2.39, "size": "1,5 l", "valid_from": "2026-12-22", "valid_until": "2026-12-28", "discount_pct": 37, "week": "volgende", "url": "https://example.org/2", "key": "pepsi max"},
-    {"store": "Albert Heijn", "title": "Pepsi Regular", "deal_text": "", "price_now": 1.5, "price_was": 2.0, "size": "", "valid_from": "", "valid_until": "", "discount_pct": 25, "week": "deze", "url": "", "key": "pepsi regular"},
-    {"store": "Lidl", "title": "Bellarom Café Crème", "deal_text": "-30%", "price_now": 3.49, "price_was": 4.99, "size": "", "valid_from": "", "valid_until": "2026-12-10", "discount_pct": 30, "week": "deze", "url": "", "key": "bellarom cafe creme"},
-    {"store": "PLUS", "title": "PLUS Koffiepads Classic", "deal_text": "25% korting", "price_now": 2.99, "price_was": 3.99, "size": "36 st", "valid_from": "2026-12-16", "valid_until": "2026-12-20", "discount_pct": 25, "week": "deze", "url": "", "key": "plus koffiepads"},
-    {"store": "PLUS", "title": "PLUS Koffiepads Classic", "deal_text": "25% korting", "price_now": 2.99, "price_was": 3.99, "size": "36 st", "valid_from": "2026-12-16", "valid_until": "2026-12-20", "discount_pct": 25, "week": "deze", "url": "", "key": "plus koffiepads"}
+    {
+      "store": "Albert Heijn",
+      "title": "Douwe Egberts Aroma Rood koffiebonen",
+      "deal_text": "1+1 gratis",
+      "price_now": 9.99,
+      "price_was": 19.98,
+      "size": "500 g",
+      "valid_from": "2026-12-15",
+      "valid_until": "2026-12-21",
+      "discount_pct": 50,
+      "week": "deze",
+      "url": "https://example.org/1",
+      "key": "de aroma rood",
+      "image": "https://example.org/big.jpg"
+    },
+    {
+      "store": "Albert Heijn",
+      "title": "Pepsi Max 1,5 liter",
+      "deal_text": "2 voor 3,00",
+      "price_now": 1.5,
+      "price_was": 2.39,
+      "size": "1,5 l",
+      "valid_from": "2026-12-22",
+      "valid_until": "2026-12-28",
+      "discount_pct": 37,
+      "week": "volgende",
+      "url": "https://example.org/2",
+      "key": "pepsi max"
+    },
+    {
+      "store": "Albert Heijn",
+      "title": "Pepsi Regular",
+      "deal_text": "",
+      "price_now": 1.5,
+      "price_was": 2.0,
+      "size": "",
+      "valid_from": "",
+      "valid_until": "",
+      "discount_pct": 25,
+      "week": "deze",
+      "url": "",
+      "key": "pepsi regular"
+    },
+    {
+      "store": "Lidl",
+      "title": "Bellarom Café Crème",
+      "deal_text": "-30%",
+      "price_now": 3.49,
+      "price_was": 4.99,
+      "size": "",
+      "valid_from": "",
+      "valid_until": "2026-12-10",
+      "discount_pct": 30,
+      "week": "deze",
+      "url": "",
+      "key": "bellarom cafe creme"
+    },
+    {
+      "store": "PLUS",
+      "title": "PLUS Koffiepads Classic",
+      "deal_text": "25% korting",
+      "price_now": 2.99,
+      "price_was": 3.99,
+      "size": "36 st",
+      "valid_from": "2026-12-16",
+      "valid_until": "2026-12-20",
+      "discount_pct": 25,
+      "week": "deze",
+      "url": "",
+      "key": "plus koffiepads"
+    },
+    {
+      "store": "PLUS",
+      "title": "PLUS Koffiepads Classic",
+      "deal_text": "25% korting",
+      "price_now": 2.99,
+      "price_was": 3.99,
+      "size": "36 st",
+      "valid_from": "2026-12-16",
+      "valid_until": "2026-12-20",
+      "discount_pct": 25,
+      "week": "deze",
+      "url": "",
+      "key": "plus koffiepads"
+    },
+    {
+      "store": "Albert Heijn",
+      "title": "Alle Grolsch, Amstel, Bavaria of Warsteiner multipacks of kratten*",
+      "deal_text": "25% korting",
+      "price_now": null,
+      "price_was": null,
+      "size": "",
+      "valid_from": "2026-12-15",
+      "valid_until": "2026-12-21",
+      "discount_pct": 25,
+      "week": "deze",
+      "url": "",
+      "key": "grolsch amstel bavaria warsteiner multipacks kratten",
+      "tags": [
+        "Beste prijs in 4 weken"
+      ]
+    }
   ]
 }

@@ -26,6 +26,13 @@
       },
       "source_updated": {
         "name": "Bron bijgewerkt"
+      },
+      "favorites": {
+        "name": "Favorieten in de aanbieding",
+        "unit_of_measurement": "aanbiedingen"
+      },
+      "savings_month": {
+        "name": "Bespaard deze maand"
       }
     }
   }

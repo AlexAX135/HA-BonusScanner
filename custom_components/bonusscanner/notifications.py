@@ -14,7 +14,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PANEL_URL_PATH, SOURCE_KEYWORD, SOURCE_LIST
+from .const import DOMAIN, PANEL_URL_PATH, SOURCE_FAVORITE, SOURCE_KEYWORD, SOURCE_LIST
 from .matching import normalize
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ DEFAULT_NOTIFY: dict[str, Any] = {
     "when": WHEN_SCHEDULE,
     "days": ["mon"],
     "time": "08:00",
-    "sources": [SOURCE_KEYWORD, SOURCE_LIST],
+    "sources": [SOURCE_FAVORITE, SOURCE_KEYWORD, SOURCE_LIST],
     "only_new": True,
     "max_items": 10,
 }
@@ -57,7 +57,7 @@ NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("when"): vol.In([WHEN_SCHEDULE, WHEN_NEW]),
         vol.Optional("days"): [vol.In(DAYS)],
         vol.Optional("time"): _time,
-        vol.Optional("sources"): [vol.In([SOURCE_KEYWORD, SOURCE_LIST])],
+        vol.Optional("sources"): [vol.In([SOURCE_FAVORITE, SOURCE_KEYWORD, SOURCE_LIST])],
         vol.Optional("only_new"): bool,
         vol.Optional("max_items"): vol.All(int, vol.Range(min=1, max=50)),
     }
@@ -97,7 +97,10 @@ def format_line(hit: dict[str, Any]) -> str:
         except (TypeError, ValueError, AttributeError):
             pass
     detail = ", ".join(p for p in parts if p)
-    prefix = "🛒 " if hit.get("source") == SOURCE_LIST else ""
+    if hit.get("source") == SOURCE_FAVORITE:
+        prefix = "⭐ Topdeal: " if hit.get("top") else "⭐ "
+    else:
+        prefix = "🛒 " if hit.get("source") == SOURCE_LIST else ""
     return f"{prefix}{hit.get('title')} ({hit.get('store')}){': ' + detail if detail else ''}"
 
 
@@ -175,14 +178,27 @@ class BonusscannerNotifier:
         if data is None:
             return []
         sources = self.settings["sources"]
+        favorites = [
+            h for h in data.favorite_hits if h.get("meets") and h.get("notify", True)
+        ]
         hits = [
+            *(favorites if SOURCE_FAVORITE in sources else []),
             *(data.list_hits if SOURCE_LIST in sources else []),
             *(data.keyword_hits if SOURCE_KEYWORD in sources else []),
         ]
         unique: dict[str, dict[str, Any]] = {}
         for hit in hits:
             unique.setdefault(hit_key(hit), hit)
-        return sorted(unique.values(), key=lambda h: (-_discount(h), h.get("store") or "", h.get("title") or ""))
+        return sorted(
+            unique.values(),
+            key=lambda h: (
+                h.get("source") != SOURCE_FAVORITE,
+                not h.get("top"),
+                -_discount(h),
+                h.get("store") or "",
+                h.get("title") or "",
+            ),
+        )
 
     def _remember(self, hits: list[dict[str, Any]]) -> None:
         # Alleen huidige aanbiedingen onthouden; oude acties vallen vanzelf weg.

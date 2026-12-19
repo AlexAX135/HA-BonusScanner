@@ -37,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BonusscannerConfigEntry)
     """Zet een Bonusscanner-entry op."""
     coordinator = BonusscannerCoordinator(hass, entry)
     coordinator.version = str((await async_get_integration(hass, DOMAIN)).version)
+    await coordinator.storage.async_load()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.async_start_list_tracking()
@@ -61,6 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BonusscannerConfigEntry)
 async def async_unload_entry(hass: HomeAssistant, entry: BonusscannerConfigEntry) -> bool:
     """Verwijder een Bonusscanner-entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.storage.async_save_now()
     if unloaded and not any(
         e.state is ConfigEntryState.LOADED
         for e in hass.config_entries.async_entries(DOMAIN)

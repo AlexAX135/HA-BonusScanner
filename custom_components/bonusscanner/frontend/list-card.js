@@ -6,11 +6,15 @@
 // show_completed: true          afgevinkte items tonen (ingeklapt)
 // expand_deals: false           alle aanbiedingen per item standaard opengeklapt
 // exclude_stores: [Action]      deze winkels niet tonen (alleen in deze kaart)
+// ask_price: true               bij afvinken om de prijs vragen als die onbekend is
+// show_savings: true            besparing van deze maand in de kop
 //
 // Toont de lijst met per item de beste aanbieding die BonusScanner vond. Items
 // toevoegen, hernoemen, afvinken en verwijderen kan direct in de kaart.
 
-import { LOGO_CSS, STORE_OPTIONS, discount, esc, euro, friendly, logoHtml, period, todoLists, wireLogos } from "./common.js";
+import { LOGO_CSS, STORE_OPTIONS, discount, esc, euro, friendly, logoHtml, money, needsPrice, norm, period, todoLists, wireLogos } from "./common.js";
+
+const itemTerm = (summary) => norm(String(summary || "").replace(/^\s*\d+(?:[.,]\d+)?\s*(?:x|×|st\.?|stuks)?\s+/i, ""));
 
 const DEALS_REFRESH_MS = 5 * 60 * 1000;
 // De integratie zoekt ~2 s na een wijziging opnieuw; daarna halen we de treffers op.
@@ -31,6 +35,8 @@ class BonusscannerListCard extends HTMLElement {
         { name: "title", selector: { text: {} } },
         { name: "show_completed", selector: { boolean: {} } },
         { name: "expand_deals", selector: { boolean: {} } },
+        { name: "ask_price", selector: { boolean: {} } },
+        { name: "show_savings", selector: { boolean: {} } },
         {
           name: "exclude_stores",
           selector: { select: { multiple: true, custom_value: true, mode: "dropdown", options: STORE_OPTIONS } },
@@ -42,6 +48,8 @@ class BonusscannerListCard extends HTMLElement {
           title: "Titel",
           show_completed: "Afgevinkte items tonen",
           expand_deals: "Alle aanbiedingen per item standaard openklappen",
+          ask_price: "Bij afvinken om de prijs vragen als die onbekend is",
+          show_savings: "Besparing van deze maand tonen",
           exclude_stores: "Winkels niet tonen in deze kaart",
         })[s.name],
     };
@@ -51,7 +59,7 @@ class BonusscannerListCard extends HTMLElement {
     if (!config.entity) throw new Error("Kies een to-do-lijst (entity: todo.…)");
     const changed = config.entity !== this._config?.entity;
     if (Boolean(config.expand_deals) !== Boolean(this._config?.expand_deals)) this._toggled = new Set();
-    this._config = { show_completed: true, expand_deals: false, exclude_stores: [], ...config };
+    this._config = { show_completed: true, expand_deals: false, exclude_stores: [], ask_price: true, show_savings: true, ...config };
     this._toggled = this._toggled || new Set();
     if (changed) {
       this._items = null;
@@ -173,7 +181,42 @@ class BonusscannerListCard extends HTMLElement {
   }
 
   _toggle(uid, done) {
+    const item = (this._items || []).find((i) => i.uid === uid);
+    const hit = item && (this._hitsByItem().get(item.summary) || []).find((h) => !period(h).upcoming);
+    if (done && hit && this._config.ask_price && needsPrice(hit)) {
+      const remembered = this._entry()?.prices?.[itemTerm(item.summary)];
+      this._prompt = { uid, item: item.summary, hit, price: remembered };
+    } else if (!done && this._prompt?.uid === uid) this._prompt = null;
     this._call("update_item", { item: uid, status: done ? "completed" : "needs_action" });
+  }
+
+  async _savePrice(price) {
+    const prompt = this._prompt;
+    this._prompt = null;
+    if (!prompt || !(price > 0)) {
+      this._render();
+      return;
+    }
+    try {
+      const res = await this._hass.callWS({ type: "bonusscanner/saving", todo_entity: this._config.entity, uid: prompt.uid, price });
+      const amount = res?.record?.amount;
+      this._flash(amount ? `${money(amount)} bespaard op ${prompt.item}` : "Prijs opgeslagen", true);
+      await this._loadDeals();
+    } catch (err) {
+      this._flash(err?.message || String(err));
+    }
+  }
+
+  async _feedback(hit, value) {
+    const entry = this._entry();
+    if (!entry) return;
+    try {
+      await this._hass.callWS({ type: "bonusscanner/feedback", entry_id: entry.entry_id, term: hit.match, deal_key: hit.deal_key, value, title: hit.title });
+      this._flash(value ? `Onthouden: ${hit.title} geldt voor ${hit.match}` : `Onthouden: niet meer tonen bij ${hit.match}`, true);
+      await this._loadDeals();
+    } catch (err) {
+      this._flash(err?.message || String(err));
+    }
   }
 
   _remove(uid) {
@@ -195,8 +238,9 @@ class BonusscannerListCard extends HTMLElement {
     }
   }
 
-  _flash(message) {
+  _flash(message, ok = false) {
     this._message = message;
+    this._messageOk = ok;
     this._render();
     clearTimeout(this._msgTimer);
     this._msgTimer = setTimeout(() => {
@@ -206,7 +250,20 @@ class BonusscannerListCard extends HTMLElement {
   }
 
   // ---------- weergave ----------
+  _generalHtml(hit) {
+    this._refs.push(hit);
+    const ref = this._refs.length - 1;
+    if (hit.general)
+      return `<div class="gen"><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>Algemene actie. Valt dit eronder?</span><button class="fb yes" data-ref="${ref}">Klopt</button><button class="fb no" data-ref="${ref}">Hoort er niet bij</button></div>`;
+    if (hit.confirmed) return `<div class="gen ok"><ha-icon icon="mdi:check-decagram-outline"></ha-icon><span>Door jou bevestigd</span></div>`;
+    return "";
+  }
+
   _dealHtml(hit, icons, extra = "") {
+    return this._dealLink(hit, icons, extra) + this._generalHtml(hit);
+  }
+
+  _dealLink(hit, icons, extra = "") {
     const p = period(hit);
     const was = hit.price_was && hit.price_was !== hit.price_now ? `<s>${esc(euro(hit.price_was))}</s>` : "";
     return `<a class="deal" href="${esc(hit.url || "#")}" target="_blank" rel="noopener" title="${esc(hit.title)}">
@@ -247,7 +304,7 @@ class BonusscannerListCard extends HTMLElement {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     // Niet opnieuw tekenen terwijl iemand een item aanpast of toevoegt.
     const active = this.shadowRoot.activeElement;
-    if (active && active.matches?.("input.edit, input.new") && active.value) {
+    if (active && active.matches?.("input.edit, input.new, input.price") && active.value) {
       this._pending = true;
       return;
     }
@@ -258,6 +315,8 @@ class BonusscannerListCard extends HTMLElement {
     const open = items.filter((i) => i.status !== "completed");
     const doneItems = items.filter((i) => i.status === "completed");
     const byItem = this._hitsByItem();
+    this._refs = [];
+    const saved = this._config.show_savings ? this._entry()?.savings?.month : null;
     const withDeal = open.filter((i) => byItem.get(i.summary)?.length).length;
 
     let body;
@@ -324,13 +383,30 @@ class BonusscannerListCard extends HTMLElement {
         .hint { margin: 4px 16px 8px; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: rgba(var(--rgb-warning-color, 255,166,0), .14); }
         .empty { padding: 8px 16px 16px; color: var(--secondary-text-color); font-size: 14px; }
         .msg { margin: 0 16px 10px; font-size: 13px; color: var(--error-color, #db4437); }
+        .msg.ok { color: var(--success-color, #43a047); }
+        .saved { display: flex; align-items: center; gap: 6px; margin: -4px 16px 8px; font-size: 13px; color: var(--success-color, #43a047); --mdc-icon-size: 16px; }
+        .saved span { color: var(--secondary-text-color); }
+        .gen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; margin-top: -2px; border-radius: 8px; font-size: 12px; background: rgba(var(--rgb-warning-color, 255,166,0), .12); --mdc-icon-size: 15px; }
+        .gen span { flex: 1; min-width: 120px; }
+        .gen.ok { background: rgba(var(--rgb-success-color, 67,160,71), .12); color: var(--success-color, #43a047); }
+        .fb { border: 1px solid var(--divider-color, #ddd); background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+        .fb.yes:hover { border-color: var(--success-color, #43a047); color: var(--success-color, #43a047); }
+        .fb.no:hover { border-color: var(--error-color, #db4437); color: var(--error-color, #db4437); }
+        .prompt { margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: rgba(var(--rgb-success-color, 67,160,71), .12); font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+        .prompt-row { display: flex; align-items: center; gap: 6px; }
+        .prompt .price { width: 90px; font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color, #ddd); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+        .prompt .save { border: 0; border-radius: 8px; padding: 7px 12px; background: var(--success-color, #43a047); color: #fff; font: inherit; cursor: pointer; }
+        .prompt .skip { border: 0; background: none; color: var(--secondary-text-color); font: inherit; cursor: pointer; }
         .foot { height: 8px; }
       </style>
       <ha-card>
         <div class="head"><span class="mark"><ha-icon icon="mdi:cart-outline"></ha-icon></span><span class="title">${esc(title)}</span>${this._items ? `<span class="count">${withDeal ? `${withDeal} in de aanbieding · ` : ""}${open.length} te halen</span>` : ""}</div>
+        ${saved?.actions ? `<div class="saved"><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>${esc(money(saved.total))} bespaard deze maand${saved.estimated ? ` <span title="waarvan geschat">(≈ ${esc(money(saved.estimated))} geschat)</span>` : ""}</div>` : ""}
         <form class="add"><input class="new" placeholder="Item toevoegen, bv. 2 pak koffie" enterkeyhint="done"><button type="submit" title="Toevoegen"><ha-icon icon="mdi:plus"></ha-icon></button></form>
         ${hint}
-        ${this._message ? `<div class="msg">${esc(this._message)}</div>` : ""}
+        ${this._message ? `<div class="msg ${this._messageOk ? "ok" : ""}">${esc(this._message)}</div>` : ""}
+        ${this._prompt ? `<form class="prompt"><div class="prompt-text"><b>${esc(this._prompt.item)}</b> afgevinkt met ${esc(this._prompt.hit.deal_text || "actie")} bij ${esc(this._prompt.hit.store)}. Wat kost het normaal per stuk?</div>
+          <div class="prompt-row"><span class="eur">€</span><input class="price" inputmode="decimal" placeholder="bv. 1,19" value="${this._prompt.price ? esc(String(this._prompt.price.toFixed(2)).replace(".", ",")) : ""}" aria-label="Normale prijs per stuk"><button type="submit" class="save">Opslaan</button><button type="button" class="skip">Overslaan</button></div></form>` : ""}
         ${body}
         <div class="foot"></div>
       </ha-card>`;
@@ -349,6 +425,20 @@ class BonusscannerListCard extends HTMLElement {
       input.focus();
     });
     root.querySelector(".track")?.addEventListener("click", () => this._track());
+    root.querySelectorAll(".fb").forEach((b) =>
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        this._feedback(this._refs[Number(b.dataset.ref)], b.classList.contains("yes"));
+      })
+    );
+    const prompt = root.querySelector("form.prompt");
+    if (prompt) {
+      prompt.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        this._savePrice(Number(prompt.querySelector(".price").value.replace(",", ".")));
+      });
+      prompt.querySelector(".skip").addEventListener("click", () => this._savePrice(null));
+    }
     const details = root.querySelector("details.completed");
     details?.addEventListener("toggle", () => (this._showDone = details.open));
     root.querySelector(".clear")?.addEventListener("click", (ev) => {
@@ -399,6 +489,9 @@ class BonusscannerListCard extends HTMLElement {
       });
     });
     // Een update die binnenkwam tijdens het typen alsnog tonen.
+    root.querySelector("input.price")?.addEventListener("blur", () => {
+      if (this._pending) setTimeout(() => this._render(), 0);
+    });
     root.querySelector("input.new").addEventListener("blur", () => {
       if (this._pending) setTimeout(() => this._render(), 0);
     });

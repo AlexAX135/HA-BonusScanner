@@ -26,6 +26,13 @@
       },
       "source_updated": {
         "name": "Source updated"
+      },
+      "favorites": {
+        "name": "Favorites on sale",
+        "unit_of_measurement": "offers"
+      },
+      "savings_month": {
+        "name": "Saved this month"
       }
     }
   }

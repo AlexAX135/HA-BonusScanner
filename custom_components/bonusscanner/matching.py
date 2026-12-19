@@ -9,7 +9,7 @@ import re
 from typing import Any
 import unicodedata
 
-from .const import SOURCE_KEYWORD, SOURCE_LIST, WEEK_BOTH
+from .const import SOURCE_FAVORITE, SOURCE_KEYWORD, SOURCE_LIST, WEEK_BOTH
 
 # Velden die we van elke aanbieding bewaren. Alles daarbuiten (afbeeldingen,
 # interne sleutels) laten we weg om geheugen en attributen klein te houden.
@@ -26,6 +26,10 @@ DEAL_FIELDS = (
     "effective_pct",
     "week",
     "url",
+    "min_qty",
+    "unit_price",
+    "unit",
+    "tags",
 )
 
 _WORD_SPLIT = re.compile(r"[^0-9a-z]+")
@@ -122,6 +126,96 @@ def item_to_term(summary: str) -> str:
     return normalize(_LEADING_QTY.sub("", summary or ""))
 
 
+def item_qty(summary: str) -> int:
+    """Het aantal vooraan een lijst-item ("6x Amstel" is 6), anders 1."""
+    m = re.match(r"^\s*(\d+)\s*(?:x|×|st\.?|stuks)?\s+", summary or "", re.IGNORECASE)
+    if not m:
+        return 1
+    return max(1, min(int(m[1]), 99))
+
+
+# Algemene acties: "Alle Grolsch, Amstel, Bavaria of Warsteiner multipacks",
+# "Heineken, Grolsch en Amstel Pils (Bijv. Premium pilsener bier blik)".
+_GENERAL_PREFIX = {"alle", "diverse", "div", "geselecteerde", "verschillende"}
+_BIJV = re.compile(r"\(\s*(?:bijv|bv|o\.?a)\b", re.IGNORECASE)
+_LIST_SEP = re.compile(r"\s(?:of|en)\s")
+# Winkelnamen en huismerken zeggen niets over welk product het is: "Alle AH
+# Meloenen" mag niet bij elk AH-product passen.
+HOUSE_BRANDS = frozenset(
+    {
+        "ah", "albert", "heijn", "jumbo", "plus", "lidl", "aldi", "dirk", "hoogvliet",
+        "deka", "dekamarkt", "spar", "etos", "kruidvat", "action", "makro", "metro", "vomar",
+        "excellent", "biologisch", "bio", "merk", "gwoon", "beste", "basic", "huismerk",
+        "nieuw", "professional", "terra", "smaakt",
+    }
+)
+# Soortnamen met een hoofdletter in titels ("Amstel Pils", "Giga packs").
+GENERIC_WORDS = frozenset(
+    {
+        "pils", "pilsener", "pilsner", "bier", "bieren", "speciaalbier", "speciaalbieren",
+        "wijn", "wijnen", "kaas", "premium", "multipack", "multipacks", "krat", "kratten",
+        "giga", "pack", "packs", "desserts", "dessert", "gebak", "sauzen", "saus", "port",
+        "olijfolie", "azijn", "vleeswaren", "vleesvervangers", "ontbijtgranen", "zero",
+        "light", "original", "classic", "mini", "maxi", "family", "xl", "the", "and",
+        "alcoholvrije", "radler", "shandy", "tripel", "dubbel", "gesneden", "italiaanse", "chinese", "zoet", "large", "doos", "speciaal",
+    }
+)
+
+
+def general_brands(title: Any) -> list[list[str]] | None:
+    """Merken in een algemene actie, of None als het geen algemene actie is.
+
+    Elk merk is een lijst woorden ("birra moretti" -> ["birra", "moretti"]).
+    Merken zijn de woorden met een hoofdletter, zonder winkelnamen en soortnamen.
+    """
+    raw = str(title or "")
+    parts = _BIJV.split(raw, maxsplit=1)
+    head = parts[0].replace("*", " ")
+    first = normalize(head.split(" ", 1)[0]) if head.strip() else ""
+    general = (
+        len(parts) > 1
+        or first in _GENERAL_PREFIX
+        or ("," in head and bool(_LIST_SEP.search(head)))
+    )
+    if not general:
+        return None
+    phrases: list[list[str]] = []
+    current: list[str] = []
+    for token in re.findall(r"[^\s,]+|,", head):
+        if token != "," and token[:1].isupper() and normalize(token) not in _GENERAL_PREFIX:
+            current.extend(words(token))
+            continue
+        if current:
+            phrases.append(current)
+        current = []
+    if current:
+        phrases.append(current)
+    brands: list[list[str]] = []
+    for phrase in phrases:
+        kept = [
+            w
+            for w in phrase
+            if len(w) > 1 and w not in HOUSE_BRANDS and w not in GENERIC_WORDS and not w.isdigit()
+        ]
+        if kept and kept not in brands:
+            brands.append(kept)
+    return brands
+
+
+def brand_matches(brands: list[list[str]], term_words: list[str]) -> bool:
+    """Staat een merk uit een algemene actie in de zoekterm?
+
+    "Alle Grolsch, Amstel ..." past bij "amstel radler": de extra woorden van
+    het item mogen. Een merkwoord van 4+ letters is genoeg ("moretti" voor
+    "Birra Moretti"); kortere merken ("Bud") moeten helemaal kloppen.
+    """
+    for brand in brands:
+        hits = [w for w in brand if w in term_words]
+        if hits and (len(hits) == len(brand) or any(len(w) >= MIN_INFIX_LEN for w in hits)):
+            return True
+    return False
+
+
 # Vanaf deze lengte mag een zoekwoord ook midden in een woord staan, zodat
 # Nederlandse samenstellingen werken ("bonen" in "koffiebonen"). Kortere woorden
 # moeten aan het begin staan, anders vindt "ei" ook "zeilen".
@@ -167,6 +261,7 @@ class Term:
     source: str = SOURCE_KEYWORD
     todo_entity: str | None = None
     item: str | None = None
+    favorite_id: str | None = None
 
 
 def _is_expired(deal: dict[str, Any], today: date) -> bool:
@@ -194,6 +289,9 @@ def parse_source(payload: dict[str, Any], today: date) -> Source:
             slim["effective_pct"] = deal_pct(deal)
         slim["_key"] = deal.get("key") or normalize(deal.get("title"))
         slim["_words"] = words(deal.get("title"))
+        brands = general_brands(deal.get("title"))
+        slim["general"] = brands is not None
+        slim["_brands"] = brands or []
         deals.append(slim)
 
     available = sorted(
@@ -218,14 +316,19 @@ def match_deals(
     terms: Iterable[Term],
     stores: Iterable[str],
     week: str,
+    feedback: dict[str, dict[str, bool]] | None = None,
 ) -> list[dict[str, Any]]:
     """Zoek aanbiedingen die bij de zoektermen passen.
 
-    Een lege winkellijst betekent: alle winkels.
+    Een lege winkellijst betekent: alle winkels. Bij algemene acties ("Alle
+    Amstel ...") is het genoeg dat een merk uit de actie in de zoekterm staat.
+    ``feedback`` is per zoekterm en actiesleutel: True = klopt, False = hoort
+    er niet bij.
     """
-    prepared = [(t, words(t.text)) for t in terms]
-    prepared = [(t, w) for t, w in prepared if w]
+    prepared = [(t, words(t.text), normalize(t.text)) for t in terms]
+    prepared = [(t, w, n) for t, w, n in prepared if w]
     store_filter = {normalize(s) for s in stores if normalize(s)}
+    feedback = feedback or {}
 
     hits: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
@@ -238,22 +341,36 @@ def match_deals(
             continue
         if week != WEEK_BOTH and deal.get("week") and deal.get("week") != week:
             continue
-        term = next(
-            (t for t, w in prepared if term_matches(w, deal["_words"])), None
-        )
-        if term is None:
+        found: tuple[Term, bool | None] | None = None
+        for term, term_words, norm in prepared:
+            verdict = feedback.get(norm, {}).get(deal["_key"])
+            if verdict is False:
+                continue
+            if term_matches(term_words, deal["_words"]) or (
+                deal.get("general") and brand_matches(deal["_brands"], term_words)
+            ):
+                found = (term, verdict)
+                break
+        if found is None:
             continue
+        term, verdict = found
         dedupe_key = (store, deal["_key"], str(deal.get("week") or ""))
         if dedupe_key in seen:
             continue
         seen.add(dedupe_key)
 
         hit = {k: v for k, v in deal.items() if not k.startswith("_")}
+        hit["deal_key"] = deal["_key"]
         hit["match"] = term.text
         hit["source"] = term.source
+        # Algemene actie die nog niet bevestigd is: "valt mogelijk onder".
+        hit["general"] = bool(deal.get("general")) and verdict is not True
+        hit["confirmed"] = verdict is True
         if term.source == SOURCE_LIST:
             hit["todo_entity"] = term.todo_entity
             hit["item"] = term.item
+        if term.source == SOURCE_FAVORITE:
+            hit["favorite_id"] = term.favorite_id
         hits.append(hit)
 
     hits.sort(

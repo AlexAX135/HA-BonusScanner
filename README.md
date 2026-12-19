@@ -48,10 +48,60 @@ Wijzigingen gelden direct, zonder herstart.
 |---|---|
 | `sensor.<naam>_vaste_zoektermen` | Aantal treffers voor je vaste zoektermen. Attributen: `deals` (max. 50, met `store`, `title`, `deal_text`, `price_now`, `price_was`, `size`, `valid_from`, `valid_until`, `discount_pct`, `week`, `url`, `match`), `per_store` |
 | `sensor.<naam>_boodschappenlijst` | Aantal aanbiedingen voor items op je lijst. Elke deal heeft ook `item` en `todo_entity` |
+| `sensor.<naam>_favorieten_in_de_aanbieding` | Aantal acties voor je favorieten die de drempel halen. Elke deal heeft ook `favorite`, `top`, `top_reason` en `meets`; attribuut `top_deals` |
+| `sensor.<naam>_bespaard_deze_maand` | Bespaard bedrag deze maand in euro. Attributen: `exact`, `estimated` (geschat), `actions`, `without_price`, `year_total`, `months` |
 | `sensor.<naam>_bron_bijgewerkt` | Wanneer Bonusscanner de data voor het laatst vernieuwde (diagnostisch) |
 
 De volledige bron (~640 KB) wordt nooit als attribuut opgeslagen; alleen de treffers.
 De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
+
+## Algemene acties ("Alle Amstel …")
+
+Veel acties gelden voor een merk of een rij merken: "Alle Grolsch, Amstel, Bavaria of Warsteiner
+multipacks", "Heineken, Grolsch en Amstel Pils (Bijv. …)". BonusScanner herkent die en koppelt ze
+ook aan specifiekere producten: "Amstel Radler" op je lijst vindt de Amstel-actie. Winkelnamen en
+huismerken (AH, Jumbo, PLUS, …) en soortnamen (pils, bier, krat, …) tellen daarbij niet als merk.
+
+Zo'n treffer krijgt het label *Algemene actie*, met twee knopjes: **Klopt** en **Hoort er niet bij**.
+BonusScanner onthoudt je keuze per product en actie, ook als de actie later terugkomt. Je ziet en
+herstelt alle keuzes onder *Instellingen → Geleerde keuzes*.
+
+## Favorieten en topdeals
+
+In de tab **Favorieten** volg je producten waar je een mening over hebt. Per favoriet stel je in:
+
+- extra zoekwoorden waaronder hij ook valt (bijv. "amstel, bier") en woorden die niet mogen ("0.0");
+- winkels (leeg = je algemene winkels);
+- een **normale prijs per stuk**, voor de bespaarteller;
+- een **drempel**: minimaal % korting, maximaal € per stuk, of alleen topdeals;
+- of je een melding wilt als de drempel gehaald wordt.
+
+Vanaf de eerste dag houdt BonusScanner per favoriet bij welke acties er waren (lokaal, 2 jaar). Na
+6 acties weet hij wat normaal is: een actie bij de beste 20% die je zag, of met de laagste prijs per
+stuk in een half jaar, is een **topdeal**. Zolang de historie nog leeg is, telt het label "Beste prijs
+in 4 weken" uit de bron. Per favoriet zie je een staafje per week van het afgelopen jaar en hoe vaak
+het product bij welke winkel in de aanbieding is.
+
+Een ster bij een aanbieding maakt er meteen een favoriet van. Op een dashboard toont
+`custom:bonusscanner-card` met `mode: favorieten` de favorieten die de drempel halen. Voor eigen
+automatiseringen is er het event `bonusscanner_favorite_deal`, één keer per nieuwe actie die de
+drempel haalt (met `favorite`, `store`, `title`, `deal_text`, `discount`, `top`, `valid_until`).
+
+## Bespaarteller
+
+Vink je in een gekozen boodschappenlijst een item af waar een geldige actie bij hoort, dan telt dat
+als besparing (weer openzetten draait het terug):
+
+- Met een oude prijs in de actie: het verschil × aantal ("6x" vooraan telt mee).
+- Bij acties als "2e gratis" telt alleen wat in de actie valt (5 stuks: 4 in de actie, 2 gratis).
+- Zonder stukprijs, zoals bij algemene acties, vraagt de boodschappenkaart bij het afvinken naar de
+  **normale prijs per stuk** (overslaan mag). Vul je niets in, dan rekent BonusScanner met de normale
+  prijs van de favoriet, een eerder ingevulde prijs, of de laatst bekende prijs uit de historie, en
+  telt het bedrag apart als **schatting (≈)**.
+
+Je ziet het totaal per maand in de Favorieten-tab, in de kop van de boodschappenkaart en in
+`sensor.<naam>_bespaard_deze_maand`. Prijzen kun je achteraf nog invullen in de lijst "Laatst
+afgevinkt".
 
 ## Meldingen
 
@@ -62,7 +112,8 @@ Onder *Instellingen → Meldingen* in het paneel zet je pushberichten aan:
 - **Wanneer**: op vaste dagen en een vaste tijd (bijv. maandag 08:00), of direct zodra er een nieuwe
   aanbieding bijkomt. Dat laatste gebeurt na een update van de bron, of als je iets op je lijst zet
   dat in de aanbieding is.
-- **Waarover**: vaste zoektermen, je boodschappenlijst of allebei, met maximaal *n* aanbiedingen per
+- **Waarover**: favorieten die hun drempel halen (topdeals eerst), vaste zoektermen, je
+  boodschappenlijst, of een combinatie, met maximaal *n* aanbiedingen per
   bericht (hoogste korting eerst). Wat al gemeld is, wordt onthouden, zodat je alleen nieuwe
   aanbiedingen krijgt (uit te zetten bij vaste momenten).
 - **Stuur testmelding** stuurt meteen een bericht met de huidige aanbiedingen.

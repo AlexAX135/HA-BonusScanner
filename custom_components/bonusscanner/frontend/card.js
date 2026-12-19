@@ -3,7 +3,7 @@
 //
 // type: custom:bonusscanner-card
 // title: Aanbiedingen        (optioneel)
-// mode: vast                 vast (standaard) | lijst | beide
+// mode: vast                 vast (standaard) | lijst | beide | favorieten
 // max_items: 5
 // stores: [Lidl, Jumbo]      (optioneel, alleen deze winkels)
 // exclude_stores: [action]   (optioneel, deze winkels niet tonen; alleen in deze kaart)
@@ -23,6 +23,20 @@ class BonusscannerCard extends HTMLElement {
     return {
       schema: [
         { name: "title", selector: { text: {} } },
+        {
+          name: "mode",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "vast", label: "Vaste zoektermen" },
+                { value: "lijst", label: "Boodschappenlijst" },
+                { value: "beide", label: "Zoektermen en lijst" },
+                { value: "favorieten", label: "Favorieten (drempel gehaald)" },
+              ],
+            },
+          },
+        },
         { name: "max_items", selector: { number: { min: 1, max: 30, mode: "box" } } },
         { name: "show_upcoming", selector: { boolean: {} } },
         {
@@ -31,7 +45,7 @@ class BonusscannerCard extends HTMLElement {
         },
       ],
       computeLabel: (s) =>
-        ({ title: "Titel", max_items: "Maximaal aantal", show_upcoming: "Ook aanbiedingen die nog moeten beginnen", exclude_stores: "Winkels niet tonen in deze kaart" })[s.name],
+        ({ title: "Titel", mode: "Wat tonen", max_items: "Maximaal aantal", show_upcoming: "Ook aanbiedingen die nog moeten beginnen", exclude_stores: "Winkels niet tonen in deze kaart" })[s.name],
     };
   }
 
@@ -72,7 +86,10 @@ class BonusscannerCard extends HTMLElement {
   _hits() {
     const entries = this._data?.entries || [];
     const mode = this._config.mode;
-    let hits = entries.flatMap((e) => [...(mode !== "lijst" ? e.keyword_hits : []), ...(mode !== "vast" ? e.list_hits : [])]);
+    let hits =
+      mode === "favorieten"
+        ? entries.flatMap((e) => (e.favorite_hits || []).filter((h) => h.meets))
+        : entries.flatMap((e) => [...(mode !== "lijst" ? e.keyword_hits : []), ...(mode !== "vast" ? e.list_hits : [])]);
     const stores = (this._config.stores || []).map((s) => String(s).toLowerCase());
     if (stores.length) hits = hits.filter((h) => stores.includes(String(h.store).toLowerCase()));
     const excluded = (this._config.exclude_stores || []).map((s) => String(s).toLowerCase());
@@ -86,7 +103,7 @@ class BonusscannerCard extends HTMLElement {
       seen.add(key);
       return true;
     });
-    const rank = (h) => [-discount(h), period(h).days ?? 99];
+    const rank = (h) => [Number(!h.top), -discount(h), period(h).days ?? 99];
     hits.sort((a, b) => {
       const ra = rank(a);
       const rb = rank(b);
@@ -107,7 +124,8 @@ class BonusscannerCard extends HTMLElement {
     let body;
     if (this._error) body = `<div class="empty">BonusScanner niet bereikbaar: ${esc(this._error)}</div>`;
     else if (!this._data) body = `<div class="empty">Laden…</div>`;
-    else if (!shown.length) body = `<div class="empty">Geen aanbiedingen voor je vaste zoektermen.</div>`;
+    else if (!shown.length)
+      body = `<div class="empty">${this._config.mode === "favorieten" ? "Geen van je favorieten haalt nu de drempel." : "Geen aanbiedingen voor je vaste zoektermen."}</div>`;
     else
       body = shown
         .map((h) => {
@@ -115,7 +133,7 @@ class BonusscannerCard extends HTMLElement {
           return `<div class="row">
             ${logoHtml(h.store, 36, icons)}
             <div class="info">
-              <div class="name">${h.source === "list" ? `<ha-icon icon="mdi:cart-outline" title="Op je boodschappenlijst"></ha-icon>` : ""}${esc(h.title)}</div>
+              <div class="name">${h.source === "list" ? `<ha-icon icon="mdi:cart-outline" title="Op je boodschappenlijst"></ha-icon>` : ""}${h.source === "favorite" ? `<ha-icon icon="${h.top ? "mdi:trophy" : "mdi:star"}" class="${h.top ? "top" : "fav"}" title="${h.top ? "Topdeal" : "Favoriet"}"></ha-icon>` : ""}${esc(h.title)}</div>
               <div class="sub">${h.deal_text ? `<span class="offer">${esc(h.deal_text)}</span> · ` : ""}<span class="${p.urgent ? "urgent" : p.upcoming ? "upcoming" : ""}">${esc(p.short)}</span></div>
             </div>
             <div class="price">${esc(euro(h.price_now))}${h.price_was && h.price_was !== h.price_now ? `<s>${esc(euro(h.price_was))}</s>` : ""}</div>
@@ -136,6 +154,7 @@ class BonusscannerCard extends HTMLElement {
         .info { flex: 1; min-width: 0; }
         .name { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .name ha-icon { --mdc-icon-size: 14px; color: var(--success-color, #43a047); flex: none; }
+        .name ha-icon.fav { color: #f9a825; }
         .sub { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .offer { color: var(--primary-color); font-weight: 500; }
         .urgent { color: var(--error-color, #db4437); font-weight: 500; }

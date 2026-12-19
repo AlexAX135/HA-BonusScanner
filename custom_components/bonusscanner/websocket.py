@@ -12,6 +12,7 @@ from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_KEYWORDS,
@@ -24,7 +25,9 @@ from .const import (
 )
 from .coordinator import BonusscannerConfigEntry, BonusscannerError, async_fetch_payload
 from .icons import async_icon_urls, async_retry_missing_icons
+from .favorites import CONF_FAVORITES, clean_favorites, history_stats
 from .matching import clean_keywords
+from .savings import summary as savings_summary
 from .intents import CONF_ASSIST, async_sentences_installed, async_sync_sentences
 from .notifications import CONF_NOTIFY, NOTIFY_SCHEMA, notify_settings
 
@@ -36,6 +39,9 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_keywords)
     websocket_api.async_register_command(hass, ws_set_options)
     websocket_api.async_register_command(hass, ws_test_notify)
+    websocket_api.async_register_command(hass, ws_set_favorites)
+    websocket_api.async_register_command(hass, ws_feedback)
+    websocket_api.async_register_command(hass, ws_saving)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[BonusscannerConfigEntry]:
@@ -50,6 +56,7 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
     coordinator = entry.runtime_data
     data = coordinator.data
     options = entry.options
+    today = dt_util.now().date()
     return {
         "entry_id": entry.entry_id,
         "title": entry.title,
@@ -69,6 +76,15 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "notify": notify_settings(options),
         "notify_last_sent": coordinator.notifier.last_sent if coordinator.notifier else None,
         "assist": {"enabled": False, **(options.get(CONF_ASSIST) or {})},
+        "favorites": options.get(CONF_FAVORITES, []),
+        "favorite_hits": data.favorite_hits if data else [],
+        "favorite_stats": {
+            fav_id: history_stats(entries, today)
+            for fav_id, entries in coordinator.storage.history.items()
+        },
+        "feedback": coordinator.storage.feedback_list(),
+        "savings": savings_summary(coordinator.storage.savings, today),
+        "prices": coordinator.storage.prices,
     }
 
 
@@ -205,3 +221,90 @@ async def ws_test_notify(
         connection.send_error(msg["id"], "notify_failed", str(err))
         return
     connection.send_result(msg["id"], {"sent": sent})
+
+
+def _get_entry(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> BonusscannerConfigEntry | None:
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_found", "Integratie niet gevonden of niet geladen")
+        return None
+    return entry
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set_favorites",
+        vol.Required("entry_id"): str,
+        vol.Required("favorites"): [dict],
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_favorites(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Favorieten opslaan (de hele lijst)."""
+    if (entry := _get_entry(hass, connection, msg)) is None:
+        return
+    try:
+        favorites = clean_favorites(msg["favorites"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_FAVORITES: favorites})
+    await entry.runtime_data.async_rematch_now()
+    connection.send_result(msg["id"], await _result(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/feedback",
+        vol.Required("entry_id"): str,
+        vol.Required("term"): str,
+        vol.Required("deal_key"): str,
+        # True = klopt, False = hoort er niet bij, None = keuze vergeten
+        vol.Required("value"): vol.Any(None, bool),
+        vol.Optional("title"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_feedback(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Onthoud of een algemene actie bij een product hoort."""
+    if (entry := _get_entry(hass, connection, msg)) is None:
+        return
+    entry.runtime_data.storage.set_feedback(msg["term"], msg["deal_key"], msg["value"], msg.get("title"))
+    await entry.runtime_data.async_rematch_now()
+    connection.send_result(msg["id"], await _result(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/saving",
+        vol.Optional("entry_id"): str,
+        vol.Required("todo_entity"): str,
+        vol.Required("uid"): str,
+        vol.Optional("price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000))),
+        vol.Optional("remove", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_saving(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Prijs invullen bij een afgevinkt item, of een besparing weghalen."""
+    entries = _loaded_entries(hass)
+    if "entry_id" in msg:
+        entries = [e for e in entries if e.entry_id == msg["entry_id"]]
+    entries.sort(key=lambda e: msg["todo_entity"] not in e.runtime_data.todo_entities)
+    if not entries:
+        connection.send_error(msg["id"], "not_found", "Integratie niet gevonden of niet geladen")
+        return
+    coordinator = entries[0].runtime_data
+    if msg["remove"]:
+        result: Any = coordinator.remove_saving(msg["todo_entity"], msg["uid"])
+    else:
+        result = coordinator.record_saving(msg["todo_entity"], msg["uid"], msg.get("price"))
+    coordinator.async_update_listeners()
+    connection.send_result(msg["id"], {"record": result, "savings": savings_summary(coordinator.storage.savings, dt_util.now().date())})

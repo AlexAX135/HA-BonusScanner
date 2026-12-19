@@ -169,3 +169,50 @@ export const addToList = async (hass, hit, target) => {
 
 export const toast = (el, message) =>
   el.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
+
+// ---- Favorieten en bespaarteller ----
+export const norm = (v) =>
+  String(v || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+
+// Staafjes per week, de laatste 52 weken. Lege weken als streepje.
+export const sparkline = (weeks = [], topFrom = null, width = 260, height = 44) => {
+  const today = todayLocal();
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+  const byWeek = new Map(weeks.map((w) => [w.week, w.pct]));
+  const n = 52;
+  const gap = 1;
+  const bw = (width - gap * (n - 1)) / n;
+  const max = Math.max(60, ...weeks.map((w) => w.pct));
+  let bars = "";
+  for (let i = 0; i < n; i++) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * (n - 1 - i));
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const pct = byWeek.get(key);
+    const x = (i * (bw + gap)).toFixed(2);
+    if (pct) {
+      const h = Math.max(3, (pct / max) * (height - 4));
+      const top = topFrom && pct >= topFrom;
+      bars += `<rect x="${x}" y="${(height - h).toFixed(2)}" width="${bw.toFixed(2)}" height="${h.toFixed(2)}" rx="1" class="${top ? "bar top" : "bar"}"><title>${esc(fmtDay(d))}: ${pct}%</title></rect>`;
+    } else bars += `<rect x="${x}" y="${height - 1.5}" width="${bw.toFixed(2)}" height="1.5" class="tick"></rect>`;
+  }
+  const line = topFrom ? `<line x1="0" x2="${width}" y1="${(height - (topFrom / max) * (height - 4)).toFixed(2)}" y2="${(height - (topFrom / max) * (height - 4)).toFixed(2)}" class="topline"></line>` : "";
+  return `<svg class="spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Korting per week, laatste jaar">${bars}${line}</svg>`;
+};
+
+export const SPARK_CSS = `
+  .spark { width: 100%; height: 44px; display: block; }
+  .spark .bar { fill: var(--primary-color); opacity: .75; }
+  .spark .bar.top { fill: var(--success-color, #43a047); opacity: 1; }
+  .spark .tick { fill: var(--divider-color, #ddd); }
+  .spark .topline { stroke: var(--success-color, #43a047); stroke-dasharray: 3 3; stroke-width: 1; opacity: .7; }
+`;
+
+// Prijs per stuk ontbreekt of hoort bij een voorbeeldproduct: vragen bij afvinken.
+export const needsPrice = (hit) => Boolean(hit.general) || !(Number(hit.price_was) > 0);
+
+export const money = (v) => (typeof v === "number" ? `€ ${v.toFixed(2).replace(".", ",")}` : "");

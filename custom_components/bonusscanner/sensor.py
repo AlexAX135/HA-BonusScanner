@@ -7,12 +7,13 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_KEYWORDS,
@@ -23,6 +24,7 @@ from .const import (
     MAX_ATTRIBUTE_DEALS,
 )
 from .coordinator import BonusscannerConfigEntry, BonusscannerCoordinator
+from .savings import summary
 
 PARALLEL_UPDATES = 0
 
@@ -41,6 +43,8 @@ async def async_setup_entry(
         [
             BonusscannerMatchesSensor(coordinator),
             BonusscannerListMatchesSensor(coordinator),
+            BonusscannerFavoritesSensor(coordinator),
+            BonusscannerSavingsSensor(coordinator),
             BonusscannerUpdatedSensor(coordinator),
         ]
     )
@@ -124,6 +128,62 @@ class BonusscannerListMatchesSensor(_HitsSensor):
             "todo_entities": self.coordinator.config_entry.options.get(
                 CONF_TODO_ENTITIES, []
             ),
+        }
+
+
+class BonusscannerFavoritesSensor(_HitsSensor):
+    """Favorieten die nu de drempel halen."""
+
+    def __init__(self, coordinator: BonusscannerCoordinator) -> None:
+        super().__init__(coordinator, "favorites")
+
+    def _hits(self) -> list[dict[str, Any]]:
+        return [h for h in self.coordinator.data.favorite_hits if h.get("meets")]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        hits = self._hits()
+        return {
+            **self._base_attributes(),
+            "favorites": [f["name"] for f in self.coordinator.favorites],
+            "top_deals": sum(1 for h in hits if h.get("top")),
+        }
+
+
+class BonusscannerSavingsSensor(BonusscannerEntity, SensorEntity):
+    """Bespaard deze maand, met geschatte bedragen apart."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_suggested_display_precision = 2
+    _unrecorded_attributes = frozenset({"months", "recent"})
+
+    def __init__(self, coordinator: BonusscannerCoordinator) -> None:
+        super().__init__(coordinator, "savings_month")
+
+    def _summary(self) -> dict[str, Any]:
+        return summary(self.coordinator.storage.savings, dt_util.now().date())
+
+    @property
+    def native_value(self) -> float:
+        return self._summary()["month"]["total"]
+
+    @property
+    def last_reset(self) -> datetime:
+        return dt_util.start_of_local_day().replace(day=1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self._summary()
+        month = data["month"]
+        return {
+            "exact": month["exact"],
+            "estimated": month["estimated"],
+            "actions": month["actions"],
+            "without_price": month["unpriced"],
+            "year_total": data["year_total"],
+            "months": data["months"],
         }
 
 

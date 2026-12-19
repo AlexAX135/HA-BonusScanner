@@ -73,6 +73,8 @@ async def test_intents(hass: HomeAssistant, entry) -> None:
     text = await _ask(hass, "BonusScannerListDeals")
     assert text == "1 item van je lijst is in de aanbieding. 2 pepsi, bij Albert Heijn."
 
+    assert "nog geen favorieten" in await _ask(hass, "BonusScannerFavorites")
+    assert "nog niets met een aanbieding afgevinkt" in await _ask(hass, "BonusScannerSavings")
     text = await _ask(hass, "BonusScannerCheapest")
     assert text.startswith("Bij Albert Heijn: daar is 1 item van je lijst in de aanbieding")
 
@@ -127,6 +129,9 @@ def test_speak() -> None:
         ("zijn er aanbiedingen voor pindakaas", "BonusScannerSearch", {"product": "pindakaas"}),
         ("wat van mijn boodschappenlijst is in de aanbieding", "BonusScannerListDeals", {}),
         ("waar is mijn boodschappenlijst het goedkoopst", "BonusScannerCheapest", {}),
+        ("is er iets van mijn favorieten in de aanbieding", "BonusScannerFavorites", {}),
+        ("welke van mijn favorieten zijn in de bonus", "BonusScannerFavorites", {}),
+        ("hoeveel heb ik deze maand bespaard", "BonusScannerSavings", {}),
     ],
 )
 def test_sentences(sentence, intent_name, slots) -> None:
@@ -134,6 +139,7 @@ def test_sentences(sentence, intent_name, slots) -> None:
     from custom_components.bonusscanner.intents import SENTENCES_FILE
 
     text = SENTENCES_FILE.read_text(encoding="utf-8").replace("      - __STORES__", '      - "Jumbo"\n      - "Lidl"')
-    result = hassil.recognize(sentence, hassil.Intents.from_dict(yaml.safe_load(text)))
+    # Zoals de standaard-Assist: de zin met de meeste vaste woorden wint.
+    result = hassil.recognize_best(sentence, hassil.Intents.from_dict(yaml.safe_load(text)))
     assert result is not None and result.intent.name == intent_name
     assert {k: v.value for k, v in result.entities.items()} == slots

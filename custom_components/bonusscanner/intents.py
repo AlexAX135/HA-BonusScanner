@@ -5,6 +5,8 @@ Items op een to-do-lijst zetten kan Assist zelf al; deze intents voegen toe:
 - BonusScannerSearch: is <product> in de aanbieding?
 - BonusScannerListDeals: wat van mijn boodschappenlijst is in de aanbieding?
 - BonusScannerCheapest: waar is mijn boodschappenlijst het voordeligst?
+- BonusScannerFavorites: is er iets van mijn favorieten in de aanbieding?
+- BonusScannerSavings: hoeveel heb ik deze maand bespaard?
 
 De Nederlandse zinnen staan in sentences/nl.yaml. Het paneel zet ze desgewenst in
 <config>/custom_sentences/nl/. Een AI-assistent (LLM) kan de intents ook zonder
@@ -162,6 +164,11 @@ class SearchIntent(_Base):
         slots = self.async_validate_slots(intent_obj.slots)
         product = slots["product"]["value"].strip()
         store = slots.get("store", {}).get("value")
+        # "is er iets van mijn favorieten/boodschappenlijst ..." valt soms in de vrije-tekstzin.
+        if "mijn favorieten" in normalize(product):
+            return await FavoritesIntent().async_handle(intent_obj)
+        if "mijn boodschappen" in normalize(product):
+            return await ListDealsIntent().async_handle(intent_obj)
         hits: list[dict[str, Any]] = []
         for entry in self._entries_or_error(intent_obj):
             source = entry.runtime_data.source
@@ -233,7 +240,62 @@ class CheapestIntent(_Base):
         return _say(intent_obj, text)
 
 
-HANDLERS = (DealsIntent, SearchIntent, ListDealsIntent, CheapestIntent)
+class FavoritesIntent(_Base):
+    intent_type = "BonusScannerFavorites"
+    description = "Noemt welke favorieten nu in de aanbieding zijn, topdeals eerst."
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        entries = self._entries_or_error(intent_obj)
+        if not any(e.runtime_data.favorites for e in entries):
+            return _say(intent_obj, "Je hebt nog geen favorieten. Voeg ze toe in het BonusScanner-paneel.")
+        per_fav: dict[str, dict[str, Any]] = {}
+        for entry in entries:
+            for hit in entry.runtime_data.data.favorite_hits:
+                if not hit.get("meets"):
+                    continue
+                name = hit.get("favorite") or hit.get("match") or ""
+                current = per_fav.get(name)
+                if current is None or (hit.get("top"), _discount(hit)) > (current.get("top"), _discount(current)):
+                    per_fav[name] = hit
+        if not per_fav:
+            return _say(intent_obj, "Er is nu niets van je favorieten in de aanbieding.")
+        ordered = sorted(per_fav.items(), key=lambda kv: (not kv[1].get("top"), -_discount(kv[1])))
+        parts = []
+        for name, hit in ordered[:MAX_SPOKEN]:
+            deal = speak(hit.get("deal_text"))
+            top = "topdeal, " if hit.get("top") else ""
+            parts.append(f"{speak(name)}, {top}bij {speak(hit.get('store'))}{': ' + deal if deal else ''}.")
+        count = len(ordered)
+        more = f" En nog {count - MAX_SPOKEN} in BonusScanner." if count > MAX_SPOKEN else ""
+        noun = "favoriet is" if count == 1 else "favorieten zijn"
+        return _say(intent_obj, f"{count} {noun} in de aanbieding. {_enumerate(parts)}{more}")
+
+
+class SavingsIntent(_Base):
+    intent_type = "BonusScannerSavings"
+    description = "Vertelt hoeveel je deze maand met aanbiedingen hebt bespaard."
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        from homeassistant.util import dt as dt_util
+
+        from .savings import summary
+
+        total = estimated = 0.0
+        actions = 0
+        for entry in self._entries_or_error(intent_obj):
+            month = summary(entry.runtime_data.storage.savings, dt_util.now().date())["month"]
+            total += month["total"]
+            estimated += month["estimated"]
+            actions += month["actions"]
+        if not actions:
+            return _say(intent_obj, "Je hebt deze maand nog niets met een aanbieding afgevinkt.")
+        text = f"Deze maand heb je ongeveer {_euro(total)} bespaard met {actions} {'aanbieding' if actions == 1 else 'aanbiedingen'}."
+        if estimated:
+            text += f" Daarvan is {_euro(estimated)} geschat."
+        return _say(intent_obj, text)
+
+
+HANDLERS = (DealsIntent, SearchIntent, ListDealsIntent, CheapestIntent, FavoritesIntent, SavingsIntent)
 
 
 @callback

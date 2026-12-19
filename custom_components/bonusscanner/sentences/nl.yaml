@@ -38,6 +38,19 @@ intents:
           - "(welke|bij welke) (winkel|supermarkt) (is|ben ik) [het] (goedkoopst|voordeligst) [uit] [voor mijn boodschappen|voor mijn boodschappenlijst]"
           - "waar moet ik [vandaag|deze week] boodschappen doen"
           - "waar kan ik [het] (best|beste) boodschappen doen"
+  BonusScannerFavorites:
+    data:
+      - sentences:
+          - "(is|staat) er iets van mijn favorieten (in de aanbieding|in de bonus|in de actie)"
+          - "welke [van] mijn favorieten zijn (in de aanbieding|in de bonus|in de actie)"
+          - "zijn [er] [van] mijn favorieten (in de aanbieding|in de bonus|in de actie)"
+          - "zijn er topdeals [voor mij] [deze week]"
+  BonusScannerSavings:
+    data:
+      - sentences:
+          - "hoeveel heb ik [deze maand] bespaard [met aanbiedingen]"
+          - "wat heb ik [deze maand] bespaard [met aanbiedingen]"
+          - "hoeveel heb ik [deze maand] met aanbiedingen bespaard"
 lists:
   product:
     wildcard: true

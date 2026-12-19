@@ -49,8 +49,8 @@ def test_word_prefix_matching():
 
 def test_parse_source(payload):
     source = parse_source(payload, TODAY)
-    assert source.total_deals == 6
-    assert len(source.deals) == 5  # Lidl-deal is verlopen
+    assert source.total_deals == 7
+    assert len(source.deals) == 6  # Lidl-deal is verlopen
     assert source.failed_stores == ["Vomar"]
     assert "image" not in source.deals[0]
 

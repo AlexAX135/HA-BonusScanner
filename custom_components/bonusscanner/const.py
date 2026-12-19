@@ -24,6 +24,7 @@ WEEK_OPTIONS: Final = [WEEK_THIS, WEEK_NEXT, WEEK_BOTH]
 
 SOURCE_KEYWORD: Final = "keyword"
 SOURCE_LIST: Final = "list"
+SOURCE_FAVORITE: Final = "favorite"
 
 # Maximaal aantal treffers per sensor-attribuut. De volledige bron (honderden KB)
 # komt nooit in een attribuut; het paneel haalt alle treffers via websocket op.

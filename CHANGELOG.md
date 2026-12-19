@@ -4,6 +4,26 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.10.0]
+
+### Nieuw
+- **Favorieten**: een eigen tab in het paneel. Per product stel je extra zoekwoorden, winkels, een
+  normale prijs en een drempel in (minimaal % korting, maximaal € per stuk of alleen topdeals). Een
+  ster bij een aanbieding maakt er direct een favoriet van.
+- **Prijshistorie en topdeals**: BonusScanner houdt per favoriet bij welke acties er waren. Een actie
+  bij de beste 20%, of met de laagste prijs per stuk in een half jaar, is een topdeal. Per favoriet
+  zie je een staafje per week en hoe vaak het product bij welke winkel in de aanbieding is.
+- **Favorieten-alarm**: meldingen voor favorieten die de drempel halen, de sensor "Favorieten in de
+  aanbieding" en het event `bonusscanner_favorite_deal` voor eigen automatiseringen.
+- **Bespaarteller**: afvinken van een item met actie telt als besparing. Zonder stukprijs vraagt de
+  boodschappenkaart naar de normale prijs; anders wordt er geschat (≈) met de prijs van je favoriet,
+  een eerder ingevulde prijs of de historie. Nieuwe sensor "Bespaard deze maand".
+- **Algemene acties**: "Alle Grolsch, Amstel, Bavaria of Warsteiner" vindt nu ook "Amstel Radler".
+  Met **Klopt** of **Hoort er niet bij** leert BonusScanner per product welke acties erbij horen;
+  alle keuzes staan onder Instellingen → Geleerde keuzes.
+- Assist: "Is er iets van mijn favorieten in de aanbieding?" en "Hoeveel heb ik deze maand bespaard?".
+- Aanbiedingenkaart: `mode: favorieten`.
+
 ## [0.9.2]
 
 ### Verbeterd
