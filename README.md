@@ -78,6 +78,8 @@ type: custom:bonusscanner-list-card
 entity: todo.boodschappen
 title: Boodschappen     # optioneel, standaard de naam van de lijst
 show_completed: true    # afgevinkte items ingeklapt tonen
+expand_deals: false     # alle aanbiedingen per item standaard openklappen
+exclude_stores: [action, jumbo]  # winkels niet tonen, alleen in deze kaart
 ```
 
 ## Paneel in de zijbalk

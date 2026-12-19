@@ -4,15 +4,22 @@
 // entity: todo.boodschappen     de to-do-lijst
 // title: Boodschappen           (optioneel, standaard de naam van de lijst)
 // show_completed: true          afgevinkte items tonen (ingeklapt)
+// expand_deals: false           alle aanbiedingen per item standaard opengeklapt
+// exclude_stores: [Action]      deze winkels niet tonen (alleen in deze kaart)
 //
 // Toont de lijst met per item de beste aanbieding die BonusScanner vond. Items
 // toevoegen, hernoemen, afvinken en verwijderen kan direct in de kaart.
 
-import { LOGO_CSS, discount, esc, euro, friendly, logoHtml, period, todoLists, wireLogos } from "./common.js";
+import { LOGO_CSS, STORES, discount, esc, euro, friendly, logoHtml, period, todoLists, wireLogos } from "./common.js";
 
 const DEALS_REFRESH_MS = 5 * 60 * 1000;
 // De integratie zoekt ~2 s na een wijziging opnieuw; daarna halen we de treffers op.
 const REMATCH_DELAY_MS = 3500;
+
+const STORE_OPTIONS = Object.keys(STORES).map((key) => ({
+  value: key,
+  label: { plus: "PLUS", dekamarkt: "DekaMarkt" }[key] || key.replace(/(^|\s|&\s)\S/g, (c) => c.toUpperCase()),
+}));
 
 const bestFirst = (a, b) =>
   Number(period(a).upcoming) - Number(period(b).upcoming) || discount(b) - discount(a) || (period(a).days ?? 99) - (period(b).days ?? 99);
@@ -28,16 +35,29 @@ class BonusscannerListCard extends HTMLElement {
         { name: "entity", required: true, selector: { entity: { domain: "todo" } } },
         { name: "title", selector: { text: {} } },
         { name: "show_completed", selector: { boolean: {} } },
+        { name: "expand_deals", selector: { boolean: {} } },
+        {
+          name: "exclude_stores",
+          selector: { select: { multiple: true, custom_value: true, mode: "dropdown", options: STORE_OPTIONS } },
+        },
       ],
-      computeLabel: (s) => ({ entity: "Boodschappenlijst", title: "Titel", show_completed: "Afgevinkte items tonen" })[s.name],
+      computeLabel: (s) =>
+        ({
+          entity: "Boodschappenlijst",
+          title: "Titel",
+          show_completed: "Afgevinkte items tonen",
+          expand_deals: "Alle aanbiedingen per item standaard openklappen",
+          exclude_stores: "Winkels niet tonen in deze kaart",
+        })[s.name],
     };
   }
 
   setConfig(config) {
     if (!config.entity) throw new Error("Kies een to-do-lijst (entity: todo.…)");
     const changed = config.entity !== this._config?.entity;
-    this._config = { show_completed: true, ...config };
-    this._open = this._open || new Set();
+    if (Boolean(config.expand_deals) !== Boolean(this._config?.expand_deals)) this._toggled = new Set();
+    this._config = { show_completed: true, expand_deals: false, exclude_stores: [], ...config };
+    this._toggled = this._toggled || new Set();
     if (changed) {
       this._items = null;
       this._subscribe();
@@ -125,9 +145,11 @@ class BonusscannerListCard extends HTMLElement {
   // Treffers per itemnaam, beste eerst.
   _hitsByItem() {
     const map = new Map();
+    const excluded = new Set((this._config.exclude_stores || []).map((st) => String(st).toLowerCase()));
     for (const entry of this._data?.entries || []) {
       for (const hit of entry.list_hits) {
         if (hit.todo_entity !== this._config.entity) continue;
+        if (excluded.has(String(hit.store).toLowerCase())) continue;
         if (!map.has(hit.item)) map.set(hit.item, []);
         map.get(hit.item).push(hit);
       }
@@ -202,7 +224,8 @@ class BonusscannerListCard extends HTMLElement {
 
   _itemHtml(item, hits, icons) {
     const done = item.status === "completed";
-    const open = this._open.has(item.uid);
+    // Klikken op +N / − wijkt af van de standaard (expand_deals).
+    const open = Boolean(this._config.expand_deals) !== this._toggled.has(item.uid);
     const best = hits[0];
     const more = hits.length > 1
       ? `<button class="more" data-uid="${esc(item.uid)}" title="${open ? "Minder" : "Alle aanbiedingen"}">${open ? "−" : `+${hits.length - 1}`}</button>`
@@ -342,8 +365,8 @@ class BonusscannerListCard extends HTMLElement {
         ev.preventDefault();
         ev.stopPropagation();
         const uid = b.dataset.uid;
-        if (this._open.has(uid)) this._open.delete(uid);
-        else this._open.add(uid);
+        if (this._toggled.has(uid)) this._toggled.delete(uid);
+        else this._toggled.add(uid);
         this._render();
       })
     );

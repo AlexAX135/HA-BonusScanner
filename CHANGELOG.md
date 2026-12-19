@@ -4,6 +4,14 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.7.1]
+
+### Nieuw
+- Boodschappenlijstkaart: optie om alle aanbiedingen per item standaard open te klappen
+  (`expand_deals`).
+- Boodschappenlijstkaart: winkels uitsluiten in alleen deze kaart (`exclude_stores`); de
+  algemene winkelfilter blijft ongewijzigd.
+
 ## [0.7.0]
 
 ### Nieuw
