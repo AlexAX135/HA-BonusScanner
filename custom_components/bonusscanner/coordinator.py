@@ -346,6 +346,9 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
         if self.storage.prices.get(term):
             return (PRICE_REMEMBERED, float(self.storage.prices[term]))
         for fav in favs:
+            if (self.storage.paid.get(fav["id"]) or {}).get("price"):
+                return (PRICE_REMEMBERED, float(self.storage.paid[fav["id"]]["price"]))
+        for fav in favs:
             for entry in reversed(self.storage.history.get(fav["id"], [])):
                 if entry.get("w"):
                     return (PRICE_HISTORY, float(entry["w"]))

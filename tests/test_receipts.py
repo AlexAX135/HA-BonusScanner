@@ -14,7 +14,7 @@ from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
 
 from custom_components.bonusscanner.const import CONF_KEYWORDS, CONF_STORES, CONF_TODO_ENTITIES, CONF_WEEK, DEFAULT_URL, DOMAIN
-from custom_components.bonusscanner.receipts import candidates, line_score, open_records, parse_ai_result, propose
+from custom_components.bonusscanner.receipts import candidates, line_score, open_records, parse_ai_result, propose, remember_prices
 
 AI_TEXT = """Hier is de bon:
 ```json
@@ -72,6 +72,23 @@ def test_open_items_are_proposed():
     proposal = propose(receipt, [_record("1", "2x Amstel Radler")] + opened)
     assert proposal[0]["match"]["uid"] == "1" and proposal[0]["match"]["open"] is False  # afgevinkt gaat voor
     assert proposal[1]["match"] == {"todo_entity": "todo.ah", "uid": "9", "score": 0.5, "open": True}
+
+
+def test_remember_prices():
+    receipt = {**parse_ai_result(AI_TEXT), "id": "x"}
+    favorites = [
+        {"id": "f1", "name": "Douwe Egberts koffiebonen", "aliases": ["aroma rood"]},
+        {"id": "f2", "name": "kaas"},
+    ]
+    prices: dict = {}
+    paid = {"f1": {"price": 8.0, "date": "2026-12-01"}}
+    assert remember_prices(receipt, {1: "halfvolle melk"}, favorites, prices, paid) == 2
+    assert prices == {"halfvolle melk": 1.19}
+    assert paid["f1"] == {"price": 9.99, "date": "2026-12-18", "store": "Albert Heijn", "line": "DE AROMA ROOD BONEN"}
+    assert "f2" not in paid
+    # Een oudere bon overschrijft de laatst betaalde prijs niet.
+    remember_prices({**receipt, "date": "2026-11-01"}, {}, favorites, prices, paid)
+    assert paid["f1"]["date"] == "2026-12-18"
 
 
 @pytest.fixture(autouse=True)
@@ -145,6 +162,7 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
     assert msg["success"], msg
     assert msg["result"]["applied"] == 2
     assert msg["result"]["checked"] == 1
+    assert coordinator.storage.prices == {"amstel radler": 5.99, "halfvolle melk": 1.19}
     assert update_calls[0].data == {"entity_id": "todo.ah", "item": "9", "status": "completed"}
     savings = msg["result"]["entries"][0]["savings"]
     assert savings["month"]["exact"] == 12.99 and savings["month"]["estimated"] == 0

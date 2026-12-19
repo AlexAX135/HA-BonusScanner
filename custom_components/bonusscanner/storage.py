@@ -28,6 +28,8 @@ class BonusscannerStorage:
         self.feedback_titles: dict[str, str] = {}
         # item -> laatst ingevulde normale prijs per stuk
         self.prices: dict[str, float] = {}
+        # favoriet-id -> laatst betaalde prijs per stuk van een bon {price, date, store, line}
+        self.paid: dict[str, dict[str, Any]] = {}
         # acties waarvoor al een event/melding van een favoriet is geweest
         self.favorite_seen: list[str] | None = None
         # gescande kassabonnen (laatste 30 dagen)
@@ -40,6 +42,7 @@ class BonusscannerStorage:
         self.feedback = data.get("feedback", {})
         self.feedback_titles = data.get("feedback_titles", {})
         self.prices = data.get("prices", {})
+        self.paid = data.get("paid", {})
         self.favorite_seen = data.get("favorite_seen")
         self.receipts = data.get("receipts", [])
 
@@ -50,6 +53,7 @@ class BonusscannerStorage:
             "feedback": self.feedback,
             "feedback_titles": self.feedback_titles,
             "prices": self.prices,
+            "paid": self.paid,
             "favorite_seen": self.favorite_seen,
             "receipts": self.receipts,
         }

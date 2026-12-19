@@ -118,6 +118,8 @@ de bespaarteller slepen of plakken (Ctrl+V).
 - Kortingsregels ("BONUS", "Actie") worden bij het product erboven opgeteld. Elke regel wordt
   gekoppeld aan wat je de dagen ervoor hebt afgevinkt (met voorkeur voor dezelfde winkel), of aan
   een item dat nog open op je lijst staat: dat wordt bij bevestigen afgevinkt als gehaald.
+- De prijzen van de bon worden onthouden: per gekoppeld lijstitem, en bij je favorieten als
+  *laatst betaald*.
 - Je controleert de koppelingen; na **Bevestigen** tellen de bedragen van de bon als exact en
   vervangen ze schattingen (≈). Korting voor iets dat niet op je lijst stond, kun je meetellen.
 - De foto staat in je mediamap onder `bonusscanner/bonnen` en wordt na 30 dagen gewist. Bij een

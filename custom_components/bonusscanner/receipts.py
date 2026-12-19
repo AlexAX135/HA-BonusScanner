@@ -199,6 +199,48 @@ def unit_price(line: dict[str, Any]) -> float | None:
     return round(float(price) / float(qty), 2)
 
 
+FAVORITE_SCORE = 0.75
+
+
+def favorites_for_line(line: dict[str, Any], favorites: list[dict[str, Any]], item: str | None = None) -> list[str]:
+    """Favorieten (id) die bij een bonregel horen, via de bontekst of het gekoppelde lijstitem."""
+    texts = [line.get("text") or ""] + ([item] if item else [])
+    out = []
+    for fav in favorites:
+        names = [fav.get("name") or "", *(fav.get("aliases") or [])]
+        if any(
+            line_score({"item": name}, {"text": text}) >= FAVORITE_SCORE for name in names if name for text in texts
+        ):
+            out.append(fav["id"])
+    return out
+
+
+def remember_prices(
+    receipt: dict[str, Any],
+    linked_items: dict[int, str],
+    favorites: list[dict[str, Any]],
+    prices: dict[str, float],
+    paid: dict[str, dict[str, Any]],
+) -> int:
+    """Prijzen van de bon onthouden: per gekoppeld lijstitem en per favoriet (laatst betaald)."""
+    count = 0
+    day = receipt.get("date") or str(receipt.get("created", ""))[:10]
+    for i, line in enumerate(receipt["lines"]):
+        price = unit_price(line)
+        if not price or price <= 0:
+            continue
+        item = linked_items.get(i)
+        if item and item_to_term(item):
+            prices[item_to_term(item)] = price
+            count += 1
+        for fav_id in favorites_for_line(line, favorites, item):
+            if (paid.get(fav_id) or {}).get("date", "") > day:
+                continue  # er is al een nieuwere bon
+            paid[fav_id] = {"price": price, "date": day, "store": receipt.get("store"), "line": line.get("text")}
+            count += 1
+    return count
+
+
 def apply_line(record: dict[str, Any], line: dict[str, Any], receipt_id: str) -> None:
     """Werk een besparing bij met de echte bedragen van de bon."""
     record["amount"] = round(float(line.get("discount") or 0.0), 2)

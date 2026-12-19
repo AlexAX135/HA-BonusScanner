@@ -35,7 +35,7 @@ from .receipt_scanner import (
     resolve_ai_task,
     receipt_payload,
 )
-from .receipts import apply_line, extra_record
+from .receipts import apply_line, extra_record, remember_prices
 from .savings import summary as savings_summary
 from .intents import CONF_ASSIST, async_sentences_installed, async_sync_sentences
 from .notifications import CONF_NOTIFY, NOTIFY_SCHEMA, notify_settings
@@ -96,6 +96,7 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "feedback": coordinator.storage.feedback_list(),
         "savings": savings_summary(coordinator.storage.savings, today),
         "prices": coordinator.storage.prices,
+        "paid": coordinator.storage.paid,
         "receipts": receipt_payload(coordinator),
         "receipt_settings": {"ai_task_entity": None, **(options.get(CONF_RECEIPTS) or {})},
         "ai_task_default": preferred_ai_task(coordinator.hass),
@@ -367,6 +368,8 @@ async def ws_receipt_confirm(
         return
     today = dt_util.now().date()
     applied = checked = 0
+    open_items = {(o.get("todo_entity"), o.get("uid")): o.get("item") for o in receipt.get("open_items") or []}
+    linked_items: dict[int, str] = {}
     for link in msg["links"]:
         if not 0 <= link["line"] < len(receipt["lines"]):
             continue
@@ -375,6 +378,9 @@ async def ws_receipt_confirm(
         if link.get("uid"):
             todo_entity, uid = link.get("todo_entity"), link["uid"]
             record = coordinator._find_saving(todo_entity, uid)  # noqa: SLF001
+            item = (record or {}).get("item") or open_items.get((todo_entity, uid))
+            if item:
+                linked_items[link["line"]] = item
             if record is None and link["open"] and todo_entity:
                 if await coordinator.async_complete_item(todo_entity, uid):
                     checked += 1
@@ -389,6 +395,7 @@ async def ws_receipt_confirm(
             if not any(r.get("uid") == uid for r in storage.savings):
                 storage.savings.append(extra_record(line, receipt, link["line"], today))
                 applied += 1
+    prices = remember_prices(receipt, linked_items, coordinator.favorites, storage.prices, storage.paid)
     receipt["status"] = "confirmed"
     receipt["links"] = msg["links"]
     storage.async_schedule_save()
@@ -396,6 +403,7 @@ async def ws_receipt_confirm(
     result = await _result(hass)
     result["applied"] = applied
     result["checked"] = checked
+    result["prices"] = prices
     connection.send_result(msg["id"], result)
 
 

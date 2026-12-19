@@ -464,7 +464,7 @@ class BonusscannerPanel extends HTMLElement {
     return `<article class="fav ${state}">
       <header>
         <ha-icon class="fav-star" icon="${state === "top" ? "mdi:trophy" : "mdi:star"}"></ha-icon>
-        <div class="fav-head"><div class="fav-name">${esc(f.name)}</div><div class="fav-meta">${esc(this._thresholdText(f))}${f.normal_price ? ` · normaal ${esc(money(f.normal_price))}` : ""}${(f.aliases || []).length ? ` · ook: ${esc(f.aliases.join(", "))}` : ""}${f.notify === false ? ` · <ha-icon icon="mdi:bell-off-outline"></ha-icon>` : ""}</div></div>
+        <div class="fav-head"><div class="fav-name">${esc(f.name)}</div><div class="fav-meta">${esc(this._thresholdText(f))}${f.normal_price ? ` · normaal ${esc(money(f.normal_price))}` : ""}${entry.paid?.[f.id] ? ` · <span title="${esc(entry.paid[f.id].line || "")}">laatst betaald ${esc(money(entry.paid[f.id].price))}${entry.paid[f.id].store ? ` bij ${esc(entry.paid[f.id].store)}` : ""}${entry.paid[f.id].date ? ` (bon ${esc(String(entry.paid[f.id].date).slice(8, 10))}-${esc(String(entry.paid[f.id].date).slice(5, 7))})` : ""}</span>` : ""}${(f.aliases || []).length ? ` · ook: ${esc(f.aliases.join(", "))}` : ""}${f.notify === false ? ` · <ha-icon icon="mdi:bell-off-outline"></ha-icon>` : ""}</div></div>
         <span class="state ${state}">${label}</span>
         ${this._admin ? `<button class="icon-btn fav-edit" data-id="${esc(f.id)}" title="Aanpassen"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}
       </header>
@@ -487,7 +487,7 @@ class BonusscannerPanel extends HTMLElement {
         return `<div class="mbar" title="${esc(money(x.total))}${x.estimated ? `, waarvan ≈ ${esc(money(x.estimated))} geschat` : ""}"><div class="mstack" style="height:${((x.total / max) * 60).toFixed(1)}px"><div class="mexact" style="height:${x.total ? ((x.exact / x.total) * 100).toFixed(1) : 0}%"></div></div><span>${esc(name)}</span></div>`;
       })
       .join("");
-    const src = { exact: "zelf ingevuld", feed: "prijs uit de actie", normal: "≈ normale prijs van je favoriet", remembered: "≈ eerder door jou ingevuld", history: "≈ prijs uit de historie" };
+    const src = { exact: "zelf ingevuld", feed: "prijs uit de actie", normal: "≈ normale prijs van je favoriet", remembered: "≈ eerder ingevuld of van een bon", history: "≈ prijs uit de historie" };
     const rows = (s.recent || [])
       .map((r) => {
         const amount = r.amount == null ? `<span class="muted-inline">geen prijs</span>` : `${r.estimate ? "≈ " : ""}${esc(money(r.amount))}`;
@@ -1082,7 +1082,7 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         const ticks = links.filter((l) => l.open).length;
         this._ws(
           { type: "bonusscanner/receipt_confirm", entry_id: entry.entry_id, receipt_id: b.dataset.id, links },
-          `Bon verwerkt: ${links.length} ${links.length === 1 ? "regel" : "regels"} meegeteld${ticks ? `, ${ticks} afgevinkt op je lijst` : ""}`
+          `Bon verwerkt: ${links.length} ${links.length === 1 ? "regel" : "regels"} meegeteld${ticks ? `, ${ticks} afgevinkt op je lijst` : ""}; prijzen onthouden`
         );
       })
     );

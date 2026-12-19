@@ -10,6 +10,9 @@ Assistant tonen dat als release notes bij de update.
 - Bonnetje scannen vinkt ook af: staat een product van de bon nog open op je boodschappenlijst, dan
   stelt BonusScanner voor het af te vinken. Na *Bevestigen* wordt het op de lijst als gehaald gemarkeerd,
   en had het een actie, dan telt die meteen mee in de bespaarteller met het bedrag van de bon.
+- Prijzen van de bon worden onthouden. Elk gekoppeld lijstitem krijgt de prijs per stuk van de bon
+  (die wordt voorgesteld als je het item later weer afvinkt), en bij je favorieten staat
+  *laatst betaald €… bij … (bon dd-mm)*. Die prijs gebruikt de bespaarteller ook als schatting.
 
 ### Verbeterd
 - De AI Task-keuze staat standaard op *Standaard van Home Assistant*: BonusScanner volgt de AI Task
