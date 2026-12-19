@@ -414,8 +414,13 @@ async def ws_receipt_confirm(
 async def ws_receipt_delete(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Bon en foto weggooien. Al bevestigde bedragen blijven staan."""
+    """Bon en foto weggooien; bij een bevestigde bon ook de bedragen en prijzen terugdraaien."""
     if (entry := _get_entry(hass, connection, msg)) is None:
         return
-    await async_delete_receipt(hass, entry.runtime_data, msg["receipt_id"])
-    connection.send_result(msg["id"], await _result(hass))
+    undone = await async_delete_receipt(hass, entry.runtime_data, msg["receipt_id"])
+    if undone is None:
+        connection.send_error(msg["id"], "not_found", "Bon niet gevonden")
+        return
+    result = await _result(hass)
+    result.update(undone)
+    connection.send_result(msg["id"], result)

@@ -4,6 +4,18 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.4]
+
+### Nieuw
+- Een bon die je al hebt bevestigd, kun je nu verwijderen. In de Favorieten-tab staat onder de
+  bespaarteller *Verwerkte bonnen*, met per bon een knop *Verwijderen*. De bedragen van die bon gaan
+  dan uit de bespaarteller: korting die alleen van de bon kwam verdwijnt, afgevinkte items krijgen
+  hun oude bedrag (of schatting) terug, en de onthouden prijzen en *laatst betaald* bij je favorieten
+  worden teruggezet. Wat je op je lijst hebt afgevinkt, blijft afgevinkt.
+- Bij bonnen die je vóór deze versie bevestigde, is het oude bedrag niet bewaard. Daar rekent
+  BonusScanner het bedrag opnieuw uit de actie uit, zoals bij afvinken, en blijven onthouden prijzen
+  van lijstitems staan.
+
 ## [0.11.3]
 
 ### Nieuw
