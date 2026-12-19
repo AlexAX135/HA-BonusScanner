@@ -21,8 +21,14 @@ const DEALS_REFRESH_MS = 5 * 60 * 1000;
 // De integratie zoekt ~2 s na een wijziging opnieuw; daarna halen we de treffers op.
 const REMATCH_DELAY_MS = 3500;
 
+// Beste eerst: nu geldig, hoogste korting, dan laagste prijs, specifiek boven algemeen, kortst geldig.
+const priceOf = (hit) => (Number(hit.price_now) > 0 ? Number(hit.price_now) : Infinity);
 const bestFirst = (a, b) =>
-  Number(period(a).upcoming) - Number(period(b).upcoming) || discount(b) - discount(a) || (period(a).days ?? 99) - (period(b).days ?? 99);
+  Number(period(a).upcoming) - Number(period(b).upcoming) ||
+  discount(b) - discount(a) ||
+  (priceOf(a) === priceOf(b) ? 0 : priceOf(a) < priceOf(b) ? -1 : 1) ||
+  Number(!!a.general) - Number(!!b.general) ||
+  (period(a).days ?? 99) - (period(b).days ?? 99);
 
 class BonusscannerListCard extends HTMLElement {
   static getStubConfig(hass) {
