@@ -792,7 +792,7 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         <nav class="tabs">
           ${tab("deals", "mdi:tag-outline", "Aanbiedingen", entry?.keyword_hits.length)}
           ${tab("list", "mdi:cart-outline", "Boodschappenlijst", entry?.list_hits.length)}
-          ${tab("favorites", "mdi:star-outline", "Favorieten", entry ? (entry.favorite_hits || []).filter((h) => h.meets).length : undefined)}
+          ${tab("favorites", "mdi:star-outline", "Favorieten", entry ? new Set((entry.favorite_hits || []).filter((h) => h.meets).map((h) => h.favorite_id)).size : undefined)}
           ${tab("settings", "mdi:cog-outline", "Instellingen")}
         </nav>
         ${content}

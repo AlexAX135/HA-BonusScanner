@@ -4,6 +4,11 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.10.1]
+
+### Opgelost
+- Het getal bij de tab Favorieten telt nu favorieten die in de aanbieding zijn, niet het aantal acties.
+
 ## [0.10.0]
 
 ### Nieuw
