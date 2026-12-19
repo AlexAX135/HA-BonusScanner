@@ -1,0 +1,40 @@
+# Wijzigingen
+
+Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
+maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
+Assistant tonen dat als release notes bij de update.
+
+## [0.6.2]
+
+### Nieuw
+- Release notes: bij elke update zie je in Home Assistant wat er veranderd is.
+
+## [0.6.1]
+
+### Nieuw
+- Versienummer zichtbaar in HACS (automatische GitHub-release) en bij het apparaat.
+
+## [0.6.0]
+
+### Nieuw
+- Treffers staan op hoogste korting, in paneel, dashboardkaart en sensor.
+  Bij acties als "1+1 gratis" telt de effectieve korting.
+- `bsi:`-iconset met winkellogo's (Albert Heijn, Aldi, Lidl, Kruidvat, Vomar, Dirk),
+  ook te gebruiken in eigen kaarten, bijv. `icon: bsi:kruidvat`.
+
+### Verbeterd
+- Dashboardkaart toont alle winkeliconen.
+- Kleine winkeliconen als laatste terugval; mislukte winkels worden opnieuw geprobeerd.
+
+## [0.5.1]
+
+### Verbeterd
+- Zoektermen vinden ook samenstellingen (bijv. "koffie" in "koffiepads").
+- Melding als treffers door je winkel- of weekfilter verborgen zijn.
+
+## [0.5.0]
+
+### Nieuw
+- Nieuw paneel met tegels, tabbladen en instellingen; alle instellingen in de UI.
+- Dashboardkaart `custom:bonusscanner-card`.
+- Officiële winkeliconen worden automatisch opgehaald.

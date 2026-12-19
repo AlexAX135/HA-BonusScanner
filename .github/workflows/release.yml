@@ -1,7 +1,8 @@
 name: Release
 
 # Maakt automatisch een GitHub-release (vX.Y.Z) zodra de versie in
-# manifest.json op main verandert. HACS toont dan het versienummer.
+# manifest.json op main verandert. De tekst komt uit CHANGELOG.md; HACS en
+# Home Assistant tonen die als release notes bij de update.
 
 on:
   push:
@@ -20,6 +21,20 @@ jobs:
       - name: Versie lezen
         id: version
         run: echo "tag=v$(jq -r .version custom_components/bonusscanner/manifest.json)" >> "$GITHUB_OUTPUT"
+      - name: Release notes uit CHANGELOG.md
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          awk -v v="## [${TAG#v}]" '
+            index($0, v) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ -z "$(tr -d '[:space:]' < notes.md)" ]; then
+            echo "::error::Geen kopje '## [${TAG#v}]' in CHANGELOG.md"
+            exit 1
+          fi
+          cat notes.md
       - name: Release maken als die nog niet bestaat
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,5 +43,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG bestaat al"
           else
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
           fi
