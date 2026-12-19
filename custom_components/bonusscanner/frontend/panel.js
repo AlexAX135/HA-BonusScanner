@@ -4,6 +4,7 @@
 import {
   LOGO_CSS,
   addToList,
+  discount,
   esc,
   euro,
   friendly,
@@ -136,7 +137,7 @@ class BonusscannerPanel extends HTMLElement {
   _stats(entry) {
     const all = [...entry.keyword_hits, ...entry.list_hits];
     const urgent = all.filter((h) => period(h).urgent).length;
-    const best = all.reduce((m, h) => Math.max(m, h.discount_pct || 0), 0);
+    const best = all.reduce((m, h) => Math.max(m, discount(h)), 0);
     const tile = (icon, value, label, cls = "") =>
       `<div class="stat ${cls}"><ha-icon icon="${icon}"></ha-icon><div><div class="stat-value">${esc(value)}</div><div class="stat-label">${esc(label)}</div></div></div>`;
     return `<div class="stats">
@@ -164,7 +165,7 @@ class BonusscannerPanel extends HTMLElement {
     return `<article class="deal">
       <header>${logoHtml(hit.store, 28, icons)}<span class="deal-store">${esc(hit.store)}</span><span class="pill ${p.urgent ? "urgent" : ""} ${p.upcoming ? "upcoming" : ""}" title="${esc(p.label)}">${esc(p.short)}</span></header>
       <div class="deal-title">${title}</div>
-      <div class="deal-offer">${hit.deal_text ? `<span class="offer">${esc(hit.deal_text)}</span>` : ""}${hit.discount_pct ? `<span class="pct">-${esc(hit.discount_pct)}%</span>` : ""}${hit.size ? `<span class="size">${esc(hit.size)}</span>` : ""}</div>
+      <div class="deal-offer">${hit.deal_text ? `<span class="offer">${esc(hit.deal_text)}</span>` : ""}${discount(hit) ? `<span class="pct" title="${hit.discount_pct ? "Korting" : "Berekend uit de actie"}">-${esc(Math.round(discount(hit)))}%</span>` : ""}${hit.size ? `<span class="size">${esc(hit.size)}</span>` : ""}</div>
       <div class="deal-why">${why}</div>
       <footer><div class="prices"><span class="price">${esc(euro(hit.price_now))}</span>${was}</div>${action}</footer>
     </article>`;

@@ -23,6 +23,7 @@ DEAL_FIELDS = (
     "valid_from",
     "valid_until",
     "discount_pct",
+    "effective_pct",
     "week",
     "url",
 )
@@ -30,6 +31,66 @@ DEAL_FIELDS = (
 _WORD_SPLIT = re.compile(r"[^0-9a-z]+")
 # "2 melk", "2x melk", "2 × melk", "3 st. appels" -> alleen de productnaam.
 _LEADING_QTY = re.compile(r"^\s*\d+(?:[.,]\d+)?\s*(?:x|×|st\.?|stuks)?\s+", re.IGNORECASE)
+
+
+_NUM = r"(\d+(?:[.,]\d+)?)"
+_DEAL_RULES: list[tuple[re.Pattern[str], Any]] = [
+    # 1+1 gratis, 2+1 gratis, 1 + 2 gratis
+    (re.compile(r"(\d+)\s*\+\s*(\d+)(?:\s*gratis)?"), lambda m: int(m[2]) / (int(m[1]) + int(m[2]))),
+    # 3 halen 2 betalen / 3 voor de prijs van 2
+    (re.compile(r"(\d+)\s*halen\s*,?\s*(\d+)\s*betalen"), lambda m: (int(m[1]) - int(m[2])) / int(m[1])),
+    (re.compile(r"(\d+)\s*voor de prijs van\s*(\d+)"), lambda m: (int(m[1]) - int(m[2])) / int(m[1])),
+    # 2e gratis / 3e gratis
+    (re.compile(r"(\d+)e\s*(?:artikel\s*)?gratis"), lambda m: 1 / int(m[1])),
+    # 2e halve prijs / 2e voor de helft
+    (re.compile(r"(\d+)e\s*(?:artikel\s*)?(?:halve prijs|voor de helft|half geld)"), lambda m: 0.5 / int(m[1])),
+    # 2e 70% korting
+    (re.compile(r"(\d+)e\s*(?:artikel\s*)?" + _NUM + r"\s*%"), lambda m: _f(m[2]) / 100 / int(m[1])),
+    # 25% korting / -30%
+    (re.compile(_NUM + r"\s*%"), lambda m: _f(m[1]) / 100),
+]
+# 2 voor 3,00 / 2 voor €5 / 3 stuks voor 4.50
+_FOR_PRICE = re.compile(r"(\d+)\s*(?:stuks|st\.?|x)?\s*voor\s*(?:€|eur|euro)?\s*" + _NUM)
+_EURO_OFF = re.compile(r"(?:€|eur|euro)\s*" + _NUM + r"\s*korting|" + _NUM + r"\s*(?:€|euro)\s*korting")
+
+
+def _f(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
+def deal_pct(deal: dict[str, Any]) -> float | None:
+    """Effectieve korting in procenten, ook voor acties zonder percentage.
+
+    Gaat uit van het aantal dat je voor de actie moet kopen: "2e gratis" is 50%,
+    "2e halve prijs" 25%, "3 halen 2 betalen" 33%, "2 voor 3,00" ten opzichte van
+    de oude prijs. Geeft None als het niet te bepalen is.
+    """
+    text = normalize(deal.get("deal_text"))
+    was = deal.get("price_was")
+    now = deal.get("price_now")
+    pct: float | None = None
+    if text:
+        m = _FOR_PRICE.search(text)
+        if m and isinstance(was, (int, float)) and was > 0 and int(m[1]) > 0:
+            pct = 1 - _f(m[2]) / (int(m[1]) * was)
+        if pct is None:
+            m = _EURO_OFF.search(text)
+            if m and isinstance(was, (int, float)) and was > 0:
+                pct = _f(m[1] or m[2]) / was
+        if pct is None:
+            for pattern, rule in _DEAL_RULES:
+                m = pattern.search(text)
+                if m:
+                    try:
+                        pct = rule(m)
+                    except (ValueError, ZeroDivisionError):
+                        pct = None
+                    break
+    if pct is None and isinstance(now, (int, float)) and isinstance(was, (int, float)) and was > now > 0:
+        pct = 1 - now / was
+    if pct is None or not 0 < pct < 1:
+        return None
+    return round(pct * 100)
 
 
 def normalize(text: Any) -> str:
@@ -128,6 +189,9 @@ def parse_source(payload: dict[str, Any], today: date) -> Source:
         if _is_expired(deal, today):
             continue
         slim = {name: deal.get(name) for name in DEAL_FIELDS}
+        if not (slim.get("effective_pct") or slim.get("discount_pct")):
+            # Acties als "2e gratis" hebben geen percentage in de bron: zelf uitrekenen.
+            slim["effective_pct"] = deal_pct(deal)
         slim["_key"] = deal.get("key") or normalize(deal.get("title"))
         slim["_words"] = words(deal.get("title"))
         deals.append(slim)

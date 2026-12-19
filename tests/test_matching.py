@@ -2,8 +2,11 @@
 
 from datetime import date
 
+import pytest
+
 from custom_components.bonusscanner.matching import (
     clean_keywords,
+    deal_pct,
     discount,
     item_to_term,
     keyword_terms,
@@ -117,3 +120,34 @@ def test_hits_sorted_by_discount(payload):
     assert discount({"effective_pct": 0, "discount_pct": 30}) == 30
     assert discount({"effective_pct": 50, "discount_pct": None}) == 50
     assert discount({}) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "now", "was", "pct"),
+    [
+        ("2e gratis", None, None, 50),
+        ("1+1 gratis", None, None, 50),
+        ("2+1 gratis", None, None, 33),
+        ("2e halve prijs", None, None, 25),
+        ("3 halen 2 betalen", None, None, 33),
+        ("2 voor 3,00", 1.5, 2.39, 37),
+        ("2e 70% korting", None, None, 35),
+        ("25% korting", None, None, 25),
+        ("", 1.5, 2.0, 25),
+        ("Op = Op", None, None, None),
+    ],
+)
+def test_deal_pct(text, now, was, pct):
+    assert deal_pct({"deal_text": text, "price_now": now, "price_was": was}) == pct
+
+
+def test_second_free_beats_25_percent():
+    payload = {
+        "deals": [
+            {"store": "PLUS", "title": "Amstel pils", "deal_text": "25% korting", "discount_pct": 25, "week": "deze"},
+            {"store": "Albert Heijn", "title": "Amstel 0.0", "deal_text": "2e gratis", "week": "deze"},
+        ]
+    }
+    hits = match_deals(parse_source(payload, TODAY), keyword_terms(["amstel"]), [], "deze")
+    assert [h["store"] for h in hits] == ["Albert Heijn", "PLUS"]
+    assert hits[0]["effective_pct"] == 50

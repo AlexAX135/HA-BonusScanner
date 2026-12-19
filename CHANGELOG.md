@@ -4,6 +4,13 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.9.1]
+
+### Verbeterd
+- Acties zonder percentage tellen nu goed mee bij het sorteren op korting: "2e gratis" en "1+1"
+  gelden als 50%, "2e halve prijs" als 25%, "3 halen 2 betalen" als 33%, en "2 voor € 3" wordt
+  vergeleken met de oude prijs. Het paneel toont dat percentage ook als label.
+
 ## [0.9.0]
 
 ### Nieuw
