@@ -103,6 +103,22 @@ Je ziet het totaal per maand in de Favorieten-tab, in de kop van de boodschappen
 `sensor.<naam>_bespaard_deze_maand`. Prijzen kun je achteraf nog invullen in de lijst "Laatst
 afgevinkt".
 
+## Bonnetje scannen
+
+Met **Bonnetje scannen** (in de bespaarteller van de Favorieten-tab, of het bonnetje-icoon in de
+boodschappenkaart) maak je een foto van je kassabon; in de Home Assistant-app opent direct de camera.
+
+- De foto wordt gelezen door de **AI Task** van Home Assistant. Daarvoor heb je een AI-integratie
+  nodig die foto's leest, bijvoorbeeld *Google Generative AI* (de gratis tier volstaat), OpenAI,
+  Anthropic of lokaal Ollama met een vision-model. Kies hem bij *Instellingen → Systeem → AI Task*,
+  of per BonusScanner-installatie onder *Instellingen → Bonnetje scannen*.
+- Kortingsregels ("BONUS", "Actie") worden bij het product erboven opgeteld. Elke regel wordt
+  gekoppeld aan wat je de dagen ervoor hebt afgevinkt (met voorkeur voor dezelfde winkel).
+- Je controleert de koppelingen; na **Bevestigen** tellen de bedragen van de bon als exact en
+  vervangen ze schattingen (≈). Korting voor iets dat niet op je lijst stond, kun je meetellen.
+- De foto staat in je mediamap onder `bonusscanner/bonnen` en wordt na 30 dagen gewist. Bij een
+  cloud-AI gaat de foto naar die dienst.
+
 ## Meldingen
 
 Onder *Instellingen → Meldingen* in het paneel zet je pushberichten aan:

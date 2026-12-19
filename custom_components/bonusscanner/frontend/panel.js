@@ -13,10 +13,12 @@ import {
   money,
   norm,
   period,
+  scanSummary,
   sparkline,
   targetFor,
   toast,
   todoLists,
+  uploadReceipt,
   wireLogos,
 } from "./common.js";
 
@@ -53,11 +55,21 @@ class BonusscannerPanel extends HTMLElement {
     this._refs = [];
     this._editFav = null;
     this._openFav = new Set();
+    this._scanning = false;
+    if (location.hash === "#bon") this._view = "favorites";
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    // Vanuit de boodschappenkaart: /bonusscanner#bon opent de bon om te controleren.
+    if (location.hash === "#bon") {
+      if (!this._bonSeen) {
+        this._bonSeen = true;
+        this._view = "favorites";
+        if (!first) this._load();
+      }
+    } else this._bonSeen = false;
     if (first) this._load();
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     if (menu) menu.hass = hass;
@@ -145,6 +157,52 @@ class BonusscannerPanel extends HTMLElement {
     const done =
       value === true ? `Onthouden: ${hit.title} geldt voor ${term}` : value === false ? `Onthouden: ${hit.title} hoort niet bij ${term}` : `Keuze voor ${term} vergeten`;
     return this._ws({ type: "bonusscanner/feedback", entry_id: entry.entry_id, term, deal_key: hit.deal_key, value, title: hit.title }, done);
+  }
+
+  async _scan(entry, file) {
+    if (!file) return;
+    this._scanning = true;
+    this._view = "favorites";
+    this._render();
+    try {
+      const res = await uploadReceipt(this._hass, file, entry.entry_id);
+      toast(this, scanSummary(res.receipt));
+      this._data = await this._hass.callWS({ type: "bonusscanner/deals" });
+    } catch (err) {
+      toast(this, err?.message || String(err));
+    }
+    this._scanning = false;
+    this._render();
+  }
+
+  _receiptReview(entry, r) {
+    const cands = r.candidates || [];
+    const discounts = r.lines.reduce((sum, l) => sum + (l.discount || 0), 0);
+    const rows = r.lines
+      .map((line, i) => {
+        const prop = r.proposal?.[i] || {};
+        const chosen = prop.match ? `${prop.match.todo_entity || ""}|${prop.match.uid}` : prop.extra ? "__extra" : "";
+        const opts = [
+          `<option value="">Niet meetellen</option>`,
+          ...cands.map((c) => {
+            const v = `${c.todo_entity || ""}|${c.uid}`;
+            return `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>${esc(c.item)} · ${esc(c.store || "")} · ${esc(String(c.date).slice(8, 10))}-${esc(String(c.date).slice(5, 7))}${c.amount != null ? ` (${c.estimate ? "≈ " : ""}${esc(money(c.amount))})` : ""}</option>`;
+          }),
+          line.discount ? `<option value="__extra" ${chosen === "__extra" ? "selected" : ""}>Korting buiten je lijst meetellen</option>` : "",
+        ].join("");
+        return `<tr class="${line.discount ? "has-disc" : ""}"><td><b>${esc(line.text)}</b><div class="muted-inline">${esc(line.qty)} × ${line.price != null ? esc(money(line.price / (line.qty || 1))) : "?"}</div></td>
+          <td class="amt">${line.discount ? `<span class="disc">− ${esc(money(line.discount))}</span>` : `<span class="muted-inline">geen korting</span>`}</td>
+          <td><select class="rc-link" data-line="${i}">${opts}</select></td></tr>`;
+      })
+      .join("");
+    const gap = r.total_discount && r.total_discount - discounts > 0.01 ? r.total_discount - discounts : 0;
+    return `<section class="card receipt" data-id="${esc(r.id)}">
+      <h3><ha-icon icon="mdi:receipt-text-check-outline"></ha-icon>Bon controleren${r.store ? `: ${esc(r.store)}` : ""}${r.date ? ` · ${esc(r.date.slice(8, 10))}-${esc(r.date.slice(5, 7))}` : ""}</h3>
+      <p class="muted">Kies per regel bij welk afgevinkt item hij hoort. Na bevestigen tellen de bedragen van de bon als exact en vervangen ze de schattingen.${discounts ? ` Totaal korting op de regels: <b>${esc(money(discounts))}</b>.` : ""}</p>
+      ${gap ? `<p class="hint"><ha-icon icon="mdi:information-outline"></ha-icon>Op de bon staat ${esc(money(r.total_discount))} korting in totaal; ${esc(money(gap))} daarvan hoort niet bij een regel en telt niet mee.</p>` : ""}
+      <table class="rc-table">${rows}</table>
+      <div class="form-buttons"><button class="btn rc-confirm" data-id="${esc(r.id)}"><ha-icon icon="mdi:check"></ha-icon>Bevestigen</button><button class="link danger rc-delete" data-id="${esc(r.id)}">Bon weggooien</button></div>
+    </section>`;
   }
 
   _isFavorite(entry, name) {
@@ -396,7 +454,7 @@ class BonusscannerPanel extends HTMLElement {
       })
       .join("");
     return `<section class="card savings">
-      <h3><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>Bespaarteller</h3>
+      <h3><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>Bespaarteller<label class="btn scan ${this._scanning ? "busy" : ""}" title="Foto van je kassabon: echte prijzen en korting"><input type="file" accept="image/*" capture="environment" class="rc-file" hidden ${this._scanning ? "disabled" : ""}><ha-icon icon="${this._scanning ? "mdi:loading" : "mdi:camera-outline"}" class="${this._scanning ? "spin" : ""}"></ha-icon>${this._scanning ? "Bon wordt gelezen…" : "Bonnetje scannen"}</label></h3>
       <div class="sav-top">
         <div><div class="sav-big">${esc(money(m.total))}</div><div class="muted small">deze maand${m.estimated ? `, waarvan ≈ ${esc(money(m.estimated))} geschat` : ""} · ${m.actions} ${m.actions === 1 ? "actie" : "acties"}${m.unpriced ? ` (${m.unpriced} zonder prijs)` : ""} · dit jaar ${esc(money(s.year_total))}</div></div>
         ${bars ? `<div class="mbars">${bars}</div>` : ""}
@@ -418,9 +476,24 @@ class BonusscannerPanel extends HTMLElement {
         ? `<section class="card">${this._favEditor(entry, { notify: true })}</section>`
         : `<button class="btn fav-new"><ha-icon icon="mdi:star-plus-outline"></ha-icon>Favoriet toevoegen</button>`
       : "";
+    const pending = (entry.receipts || []).filter((r) => r.status === "pending");
     return `${this._savingsCard(entry)}
+      ${pending.map((r) => this._receiptReview(entry, r)).join("")}
       <div class="fav-toolbar">${add}${notifyHint ? `<p class="hint"><ha-icon icon="mdi:bell-outline"></ha-icon>${notifyHint}</p>` : ""}</div>
       ${favs.length ? `<div class="favs">${favs.map((f) => this._favCard(entry, f)).join("")}</div>` : `<div class="empty-state"><ha-icon icon="mdi:star-outline"></ha-icon><p>Nog geen favorieten. Voeg er een toe, of tik op de ster bij een aanbieding.</p></div>`}`;
+  }
+
+  _receiptSettings(entry) {
+    const ents = this._data?.ai_task_entities || [];
+    const cur = entry.receipt_settings?.ai_task_entity || "";
+    const disabled = this._saving ? "disabled" : "";
+    return `<section class="card">
+      <h3><ha-icon icon="mdi:receipt-text-outline"></ha-icon>Bonnetje scannen</h3>
+      <p class="muted">Een foto van je kassabon gaat via de AI Task van Home Assistant naar een AI-integratie die foto's leest, zoals Google Gemini (gratis tier), OpenAI, Claude of lokaal Ollama met een vision-model. De foto blijft 30 dagen in je mediamap.</p>
+      ${ents.length
+        ? `<label class="target">AI Task <select class="opt-ai-task" ${disabled}><option value="">Standaard (Instellingen → AI Task)</option>${ents.map((id) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(friendly(this._hass, id))}</option>`).join("")}</select></label>`
+        : `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Geen AI Task gevonden. Voeg bijvoorbeeld de integratie Google Generative AI toe en kies die bij Instellingen → Systeem → AI Task.</p>`}
+    </section>`;
   }
 
   _learnedView(entry) {
@@ -554,6 +627,7 @@ class BonusscannerPanel extends HTMLElement {
       ${this._notifyView(entry)}
       ${this._assistView(entry)}
       ${this._learnedView(entry)}
+      ${this._receiptSettings(entry)}
       <section class="card">
         <h3><ha-icon icon="mdi:database-outline"></ha-icon>Bron</h3>
         <p class="muted">Standaard de openbare Bonusscanner-feed. Heb je een eigen fork, vul dan je eigen <code>deals.json</code>-URL in.</p>
@@ -773,6 +847,15 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         .sav-list td { padding: 6px 4px; border-top: 1px solid var(--divider-color); vertical-align: top; }
         .sav-list .amt { text-align: right; white-space: nowrap; font-weight: 500; }
         .saving-price { width: 80px; font: inherit; font-size: 12px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); }
+        .card h3 .scan { margin-left: auto; font-size: 13px; padding: 6px 12px; cursor: pointer; }
+        .card h3 .scan ha-icon { color: inherit; --mdc-icon-size: 18px; }
+        .card h3 .scan.busy { opacity: .7; cursor: default; }
+        .receipt { border-color: var(--primary-color); }
+        .rc-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 12px; }
+        .rc-table td { padding: 8px 4px; border-top: 1px solid var(--divider-color); vertical-align: middle; }
+        .rc-table .amt { white-space: nowrap; text-align: right; }
+        .rc-table select { max-width: 280px; width: 100%; font-size: 13px; }
+        .disc { color: var(--success-color, #43a047); font-weight: 600; }
         ul.learned { list-style: none; margin: 0; padding: 0; }
         ul.learned li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--divider-color); font-size: 14px; }
         ul.learned li span { flex: 1; }
@@ -907,6 +990,23 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         this._saveFavorites(entry, favorites, `${fav.name} opgeslagen`);
       });
     });
+    root.querySelector(".rc-file")?.addEventListener("change", (ev) => this._scan(entry, ev.target.files?.[0]));
+    root.querySelector(".opt-ai-task")?.addEventListener("change", (ev) => this._save({ receipts: { ai_task_entity: ev.target.value || null } }));
+    $$(".rc-confirm").forEach((b) =>
+      b.addEventListener("click", () => {
+        const section = b.closest("section.receipt");
+        const links = [...section.querySelectorAll(".rc-link")]
+          .filter((sel) => sel.value)
+          .map((sel) => {
+            const line = Number(sel.dataset.line);
+            if (sel.value === "__extra") return { line, extra: true };
+            const [todo_entity, uid] = sel.value.split("|");
+            return { line, todo_entity: todo_entity || null, uid };
+          });
+        this._ws({ type: "bonusscanner/receipt_confirm", entry_id: entry.entry_id, receipt_id: b.dataset.id, links }, `Bon verwerkt: ${links.length} ${links.length === 1 ? "regel" : "regels"} meegeteld`);
+      })
+    );
+    $$(".rc-delete").forEach((b) => b.addEventListener("click", () => this._ws({ type: "bonusscanner/receipt_delete", entry_id: entry.entry_id, receipt_id: b.dataset.id }, "Bon weggegooid")));
     $$(".saving-price").forEach((input) =>
       input.addEventListener("change", async () => {
         const price = Number(input.value.replace(",", "."));

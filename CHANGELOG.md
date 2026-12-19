@@ -4,6 +4,16 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.0]
+
+### Nieuw
+- **Bonnetje scannen**: maak in de bespaarteller of de boodschappenkaart een foto van je kassabon.
+  De AI Task van Home Assistant leest de bon (bijv. met Google Gemini, OpenAI, Claude of lokaal
+  Ollama). BonusScanner koppelt de regels aan wat je hebt afgevinkt; na jouw controle tellen de
+  echte bedragen en kortingen van de bon, in plaats van schattingen. Korting op de bon voor iets
+  dat niet op je lijst stond, kun je ook meetellen. Foto's worden na 30 dagen gewist.
+- Instellingen → Bonnetje scannen: kies welke AI Task gebruikt wordt.
+
 ## [0.10.1]
 
 ### Opgelost

@@ -27,6 +27,13 @@ from .coordinator import BonusscannerConfigEntry, BonusscannerError, async_fetch
 from .icons import async_icon_urls, async_retry_missing_icons
 from .favorites import CONF_FAVORITES, clean_favorites, history_stats
 from .matching import clean_keywords
+from .receipt_scanner import (
+    CONF_RECEIPTS,
+    ai_task_entities,
+    async_delete_receipt,
+    receipt_payload,
+)
+from .receipts import apply_line, extra_record
 from .savings import summary as savings_summary
 from .intents import CONF_ASSIST, async_sentences_installed, async_sync_sentences
 from .notifications import CONF_NOTIFY, NOTIFY_SCHEMA, notify_settings
@@ -42,6 +49,8 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_favorites)
     websocket_api.async_register_command(hass, ws_feedback)
     websocket_api.async_register_command(hass, ws_saving)
+    websocket_api.async_register_command(hass, ws_receipt_confirm)
+    websocket_api.async_register_command(hass, ws_receipt_delete)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[BonusscannerConfigEntry]:
@@ -85,6 +94,8 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "feedback": coordinator.storage.feedback_list(),
         "savings": savings_summary(coordinator.storage.savings, today),
         "prices": coordinator.storage.prices,
+        "receipts": receipt_payload(coordinator),
+        "receipt_settings": {"ai_task_entity": None, **(options.get(CONF_RECEIPTS) or {})},
     }
 
 
@@ -93,6 +104,7 @@ async def _result(hass: HomeAssistant) -> dict[str, Any]:
     return {
         "version": str(integration.version),
         "assist_installed": await async_sentences_installed(hass),
+        "ai_task_entities": ai_task_entities(hass),
         "icons": async_icon_urls(hass),
         "entries": [_entry_payload(e) for e in _loaded_entries(hass)],
     }
@@ -154,6 +166,7 @@ async def ws_set_keywords(
         vol.Optional(CONF_URL): vol.Url(),
         vol.Optional(CONF_NOTIFY): NOTIFY_SCHEMA,
         vol.Optional(CONF_ASSIST): vol.Schema({vol.Required("enabled"): bool}),
+        vol.Optional(CONF_RECEIPTS): vol.Schema({vol.Optional("ai_task_entity"): vol.Any(None, str)}),
     }
 )
 @websocket_api.require_admin
@@ -186,6 +199,9 @@ async def ws_set_options(
             connection.send_error(msg["id"], "assist_failed", str(err))
             return
         options[CONF_ASSIST] = dict(msg[CONF_ASSIST])
+
+    if CONF_RECEIPTS in msg:
+        options[CONF_RECEIPTS] = {**(options.get(CONF_RECEIPTS) or {}), **msg[CONF_RECEIPTS]}
 
     data = dict(entry.data)
     url_changed = CONF_URL in msg and msg[CONF_URL] != data.get(CONF_URL, DEFAULT_URL)
@@ -308,3 +324,73 @@ async def ws_saving(
         result = coordinator.record_saving(msg["todo_entity"], msg["uid"], msg.get("price"))
     coordinator.async_update_listeners()
     connection.send_result(msg["id"], {"record": result, "savings": savings_summary(coordinator.storage.savings, dt_util.now().date())})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/receipt_confirm",
+        vol.Required("entry_id"): str,
+        vol.Required("receipt_id"): str,
+        # per bonregel: koppelen aan een afgevinkt item, of als extra besparing tellen
+        vol.Required("links"): [
+            vol.Schema(
+                {
+                    vol.Required("line"): int,
+                    vol.Optional("todo_entity"): vol.Any(None, str),
+                    vol.Optional("uid"): vol.Any(None, str),
+                    vol.Optional("extra", default=False): bool,
+                }
+            )
+        ],
+    }
+)
+@websocket_api.async_response
+async def ws_receipt_confirm(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Bevestig de koppelingen van een bon: echte bedragen in de bespaarteller."""
+    if (entry := _get_entry(hass, connection, msg)) is None:
+        return
+    coordinator = entry.runtime_data
+    storage = coordinator.storage
+    receipt = next((r for r in storage.receipts if r["id"] == msg["receipt_id"]), None)
+    if receipt is None:
+        connection.send_error(msg["id"], "not_found", "Bon niet gevonden")
+        return
+    today = dt_util.now().date()
+    applied = 0
+    for link in msg["links"]:
+        if not 0 <= link["line"] < len(receipt["lines"]):
+            continue
+        line = receipt["lines"][link["line"]]
+        if link.get("uid"):
+            record = coordinator._find_saving(link.get("todo_entity"), link["uid"])  # noqa: SLF001
+            if record is not None:
+                apply_line(record, line, receipt["id"])
+                applied += 1
+        elif link["extra"] and line.get("discount"):
+            uid = f"bon:{receipt['id']}:{link['line']}"
+            if not any(r.get("uid") == uid for r in storage.savings):
+                storage.savings.append(extra_record(line, receipt, link["line"], today))
+                applied += 1
+    receipt["status"] = "confirmed"
+    receipt["links"] = msg["links"]
+    storage.async_schedule_save()
+    coordinator.async_update_listeners()
+    result = await _result(hass)
+    result["applied"] = applied
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/receipt_delete", vol.Required("entry_id"): str, vol.Required("receipt_id"): str}
+)
+@websocket_api.async_response
+async def ws_receipt_delete(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Bon en foto weggooien. Al bevestigde bedragen blijven staan."""
+    if (entry := _get_entry(hass, connection, msg)) is None:
+        return
+    await async_delete_receipt(hass, entry.runtime_data, msg["receipt_id"])
+    connection.send_result(msg["id"], await _result(hass))

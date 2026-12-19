@@ -1,0 +1,226 @@
+"""Bonnetje scannen: een foto van de kassabon vult de bespaarteller met echte bedragen.
+
+De foto gaat via de AI Task van Home Assistant naar een AI-integratie die afbeeldingen
+leest (bijv. Google Gemini, OpenAI, Anthropic of lokaal Ollama). Dit bestand bevat de
+logica zonder Home Assistant: het antwoord lezen en de bonregels koppelen.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+import json
+import re
+from typing import Any
+
+from .matching import item_to_term, normalize, words
+
+RECEIPT_KEEP_DAYS = 30
+MATCH_DAYS = 3  # afgevinkt tot zoveel dagen voor de bondatum
+MIN_SCORE = 0.5
+
+INSTRUCTIONS = """Lees deze foto van een Nederlandse kassabon en geef ALLEEN JSON terug, zonder uitleg.
+
+Formaat:
+{"store": "winkelnaam", "date": "JJJJ-MM-DD", "lines": [{"text": "regel zoals op de bon", "qty": 1, "price": 2.49, "discount": 0.0}], "total": 12.34, "total_discount": 1.20}
+
+Regels:
+- Eén item in "lines" per gekocht product. "price" is het bedrag op de productregel, voor korting.
+- "qty" is het aantal (bij "2 x 1,25" is qty 2 en price 2,50). Gewogen producten: qty 1.
+- Kortingsregels (bijv. "BONUS", "Actie", "korting", "2e gratis", negatieve bedragen) zijn geen eigen product:
+  tel het bedrag als positief getal op bij "discount" van het product waar de korting bij hoort,
+  meestal de regel erboven. Staat er alleen een totaal aan korting, zet het dan in "total_discount".
+- Gebruik punten als decimaalteken. Laat statiegeld, tasjes, subtotalen, btw en betaalregels weg.
+- Onbekend? Gebruik null.
+"""
+
+
+def _num(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = re.sub(r"[^\d,.\-]", "", str(value))
+    if text.count(",") == 1 and text.count(".") <= 1 and text.rfind(",") > text.rfind("."):
+        text = text.replace(".", "").replace(",", ".")
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def parse_ai_result(data: Any) -> dict[str, Any]:
+    """Maak van het AI-antwoord (tekst of dict) een nette bon. Gooit ValueError als het niets is."""
+    if isinstance(data, str):
+        text = data.strip()
+        fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+        if fenced:
+            text = fenced.group(1)
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError("Geen bon herkend in het antwoord")
+        data = json.loads(text[start : end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("Geen bon herkend in het antwoord")
+    lines = []
+    for raw in data.get("lines") or []:
+        if not isinstance(raw, dict) or not str(raw.get("text") or "").strip():
+            continue
+        qty = _num(raw.get("qty")) or 1.0
+        price = _num(raw.get("price"))
+        discount = abs(_num(raw.get("discount")) or 0.0)
+        lines.append(
+            {
+                "text": str(raw["text"]).strip(),
+                "qty": int(qty) if qty == int(qty) else qty,
+                "price": round(price, 2) if price is not None else None,
+                "discount": round(discount, 2),
+            }
+        )
+    if not lines:
+        raise ValueError("Geen productregels herkend. Maak de foto scherper of van dichterbij.")
+    day = str(data.get("date") or "")[:10]
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        day = ""
+    return {
+        "store": str(data.get("store") or "").strip() or None,
+        "date": day or None,
+        "lines": lines,
+        "total": _num(data.get("total")),
+        "total_discount": abs(_num(data.get("total_discount")) or 0.0) or None,
+    }
+
+
+def _word_score(item_words: list[str], line_words: list[str]) -> float:
+    """Hoeveel woorden van het item op de bonregel staan, ook afgekort ("halfv" voor "halfvolle")."""
+    if not item_words or not line_words:
+        return 0.0
+    hits = 0
+    for w in item_words:
+        if any(
+            lw == w
+            or (len(lw) >= 3 and w.startswith(lw))
+            or (len(w) >= 4 and lw.startswith(w[: max(4, len(w) - 2)]))
+            or (len(w) >= 5 and w in lw)
+            or (len(lw) >= 4 and lw in w)  # "bonen" in "koffiebonen"
+            for lw in line_words
+        ):
+            hits += 1
+    return hits / len(item_words)
+
+
+def line_score(record: dict[str, Any], line: dict[str, Any]) -> float:
+    line_words = words(line.get("text"))
+    item = _word_score(words(item_to_term(record.get("item") or "")), line_words)
+    title = _word_score([w for w in words(record.get("title")) if len(w) > 2], line_words)
+    return max(item, title * 0.9)
+
+
+def candidates(records: list[dict[str, Any]], receipt_day: str | None, today: date) -> list[dict[str, Any]]:
+    """Afgevinkte items die bij deze bon kunnen horen (nog niet via een bon bevestigd)."""
+    try:
+        day = date.fromisoformat(receipt_day) if receipt_day else today
+    except ValueError:
+        day = today
+    lo = (day - timedelta(days=MATCH_DAYS)).isoformat()
+    hi = (day + timedelta(days=1)).isoformat()
+    return [
+        r
+        for r in records
+        if lo <= str(r.get("date", "")) <= hi and r.get("price_source") != "receipt" and not str(r.get("uid", "")).startswith("bon:")
+    ]
+
+
+def _store_factor(receipt: dict[str, Any], record: dict[str, Any]) -> float:
+    """Andere winkel dan op de bon: minder waarschijnlijk."""
+    a, b = normalize(receipt.get("store")), normalize(record.get("store"))
+    if not a or not b:
+        return 1.0
+    return 1.0 if a in b or b in a or a.split()[0] == b.split()[0] else 0.6
+
+
+def propose(receipt: dict[str, Any], records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Koppel elke bonregel aan hooguit één afgevinkt item (beste score eerst)."""
+    pairs = sorted(
+        (
+            (line_score(r, line) * _store_factor(receipt, r), i, r)
+            for i, line in enumerate(receipt["lines"])
+            for r in records
+        ),
+        key=lambda p: -p[0],
+    )
+    used_lines: set[int] = set()
+    used_records: set[tuple[str, str]] = set()
+    result: dict[int, dict[str, Any]] = {}
+    for score, i, r in pairs:
+        key = (r.get("todo_entity"), r.get("uid"))
+        if score < MIN_SCORE or i in used_lines or key in used_records:
+            continue
+        used_lines.add(i)
+        used_records.add(key)  # type: ignore[arg-type]
+        result[i] = {"todo_entity": r.get("todo_entity"), "uid": r.get("uid"), "score": round(score, 2)}
+    out = []
+    for i, line in enumerate(receipt["lines"]):
+        match = result.get(i)
+        out.append(
+            {
+                "line": i,
+                "match": match,
+                # Korting op de bon zonder afgevinkt item: voorstellen als extra besparing.
+                "extra": match is None and line["discount"] > 0,
+            }
+        )
+    return out
+
+
+def unit_price(line: dict[str, Any]) -> float | None:
+    price = line.get("price")
+    qty = line.get("qty") or 1
+    if price is None or not qty:
+        return None
+    return round(float(price) / float(qty), 2)
+
+
+def apply_line(record: dict[str, Any], line: dict[str, Any], receipt_id: str) -> None:
+    """Werk een besparing bij met de echte bedragen van de bon."""
+    record["amount"] = round(float(line.get("discount") or 0.0), 2)
+    record["price"] = unit_price(line)
+    record["price_source"] = "receipt"
+    record["estimate"] = False
+    record["receipt"] = receipt_id
+    record["receipt_line"] = line.get("text")
+
+
+def extra_record(line: dict[str, Any], receipt: dict[str, Any], index: int, today: date) -> dict[str, Any]:
+    """Besparing voor korting op de bon die niet bij een afgevinkt item hoort."""
+    return {
+        "uid": f"bon:{receipt['id']}:{index}",
+        "todo_entity": None,
+        "item": line["text"],
+        "term": normalize(line["text"]),
+        "store": receipt.get("store"),
+        "title": line["text"],
+        "deal_text": "korting op de bon",
+        "general": False,
+        "needs_price": False,
+        "date": receipt.get("date") or today.isoformat(),
+        "hit": {},
+        "qty": line.get("qty") or 1,
+        "eligible": line.get("qty") or 1,
+        "pct": None,
+        "price": unit_price(line),
+        "price_source": "receipt",
+        "estimate": False,
+        "amount": round(float(line.get("discount") or 0.0), 2),
+        "receipt": receipt["id"],
+        "receipt_line": line["text"],
+    }
+
+
+def prune_receipts(receipts: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    """Bonnen ouder dan 30 dagen weghalen; geeft de weggehaalde terug (om de foto te wissen)."""
+    cutoff = (today - timedelta(days=RECEIPT_KEEP_DAYS)).isoformat()
+    old = [r for r in receipts if str(r.get("created", ""))[:10] < cutoff]
+    receipts[:] = [r for r in receipts if r not in old]
+    return old

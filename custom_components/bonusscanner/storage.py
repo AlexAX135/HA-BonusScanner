@@ -30,6 +30,8 @@ class BonusscannerStorage:
         self.prices: dict[str, float] = {}
         # acties waarvoor al een event/melding van een favoriet is geweest
         self.favorite_seen: list[str] | None = None
+        # gescande kassabonnen (laatste 30 dagen)
+        self.receipts: list[dict[str, Any]] = []
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
@@ -39,6 +41,7 @@ class BonusscannerStorage:
         self.feedback_titles = data.get("feedback_titles", {})
         self.prices = data.get("prices", {})
         self.favorite_seen = data.get("favorite_seen")
+        self.receipts = data.get("receipts", [])
 
     def _data(self) -> dict[str, Any]:
         return {
@@ -48,6 +51,7 @@ class BonusscannerStorage:
             "feedback_titles": self.feedback_titles,
             "prices": self.prices,
             "favorite_seen": self.favorite_seen,
+            "receipts": self.receipts,
         }
 
     def async_schedule_save(self) -> None:

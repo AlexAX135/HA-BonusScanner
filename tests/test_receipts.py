@@ -1,0 +1,138 @@
+"""Tests voor bonnetje scannen."""
+
+from __future__ import annotations
+
+from datetime import date
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import aiohttp
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.const import CONF_URL
+from homeassistant.core import HomeAssistant
+
+from custom_components.bonusscanner.const import CONF_KEYWORDS, CONF_STORES, CONF_TODO_ENTITIES, CONF_WEEK, DEFAULT_URL, DOMAIN
+from custom_components.bonusscanner.receipts import candidates, line_score, parse_ai_result, propose
+
+AI_TEXT = """Hier is de bon:
+```json
+{"store": "Albert Heijn", "date": "2026-12-18",
+ "lines": [
+  {"text": "AMSTEL RADLER 6P", "qty": 2, "price": "11,98", "discount": -3.0},
+  {"text": "AH HV MELK", "qty": 1, "price": 1.19, "discount": 0},
+  {"text": "DE AROMA ROOD BONEN", "qty": 2, "price": 19.98, "discount": 9.99},
+  {"text": "", "qty": 1, "price": 1}
+ ], "total": 33.15, "total_discount": "12,99"}
+```"""
+
+
+def test_parse_ai_result():
+    receipt = parse_ai_result(AI_TEXT)
+    assert receipt["store"] == "Albert Heijn" and receipt["date"] == "2026-12-18"
+    assert [line["text"] for line in receipt["lines"]] == ["AMSTEL RADLER 6P", "AH HV MELK", "DE AROMA ROOD BONEN"]
+    assert receipt["lines"][0] == {"text": "AMSTEL RADLER 6P", "qty": 2, "price": 11.98, "discount": 3.0}
+    assert receipt["total_discount"] == 12.99
+    with pytest.raises(ValueError):
+        parse_ai_result("Ik zie geen bon.")
+    with pytest.raises(ValueError):
+        parse_ai_result({"lines": []})
+
+
+def _record(uid, item, title="", day="2026-12-18", **extra):
+    return {"uid": uid, "todo_entity": "todo.ah", "item": item, "title": title, "date": day, "price_source": "normal", **extra}
+
+
+def test_matching_lines_to_items():
+    receipt = parse_ai_result(AI_TEXT)
+    records = [
+        _record("1", "2x Amstel Radler", "Alle Grolsch, Amstel, Bavaria of Warsteiner"),
+        _record("2", "halfvolle melk"),
+        _record("3", "koffiebonen", "Douwe Egberts Aroma Rood koffiebonen"),
+        _record("4", "kaas", day="2026-11-01"),  # te oud
+    ]
+    assert line_score(records[1], receipt["lines"][1]) >= 0.5  # "hv" is geen "halfvolle", maar "melk" wel
+    cands = candidates(records, receipt["date"], date(2026, 12, 19))
+    assert [r["uid"] for r in cands] == ["1", "2", "3"]
+    proposal = propose(receipt, cands)
+    assert [p["match"]["uid"] if p["match"] else None for p in proposal] == ["1", "2", "3"]
+    # Korting op de bon zonder item: als extra voorstellen.
+    # Andere winkel dan op de bon: twijfelgeval valt weg.
+    plus = [{**cands[1], "store": "PLUS"}]
+    assert propose(receipt, plus)[1]["match"] is None
+    proposal = propose(receipt, cands[:1])
+    assert proposal[2]["match"] is None and proposal[2]["extra"] is True
+    assert proposal[1]["extra"] is False  # geen korting
+
+
+@pytest.fixture(autouse=True)
+def no_icon_downloads():
+    with patch("custom_components.bonusscanner.icons.IconManager.async_update"):
+        yield
+
+
+@pytest.mark.freeze_time("2026-12-18 12:00:00+01:00")
+async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_text, hass_client, hass_ws_client, tmp_path) -> None:
+    hass.config.media_dirs = {"local": str(tmp_path)}
+    aioclient_mock.get(DEFAULT_URL, text=payload_text)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="BonusScanner",
+        data={CONF_URL: DEFAULT_URL},
+        options={CONF_KEYWORDS: [], CONF_TODO_ENTITIES: [], CONF_STORES: [], CONF_WEEK: "deze"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    coordinator.storage.savings.append(
+        {**_record("1", "2x Amstel Radler", "Alle Grolsch, Amstel"), "amount": 1.2, "estimate": True}
+    )
+    client = await hass_client()
+
+    # Zonder AI Task: duidelijke fout.
+    form = aiohttp.FormData()
+    form.add_field("file", b"jpgdata", filename="bon.jpg", content_type="image/jpeg")
+    resp = await client.post("/api/bonusscanner/receipt", data=form)
+    assert resp.status == 422
+    assert "AI Task" in (await resp.json())["message"]
+
+    hass.config.components.add("ai_task")
+    hass.states.async_set("ai_task.google_ai_task", "unknown")
+    generate = AsyncMock(return_value=SimpleNamespace(data=AI_TEXT))
+    with patch("custom_components.bonusscanner.receipt_scanner._async_generate", generate):
+        form = aiohttp.FormData()
+        form.add_field("file", b"jpgdata", filename="bon.jpg", content_type="image/jpeg")
+        resp = await client.post("/api/bonusscanner/receipt", data=form)
+        body = await resp.json()
+    assert resp.status == 200, body
+    receipt = body["receipt"]
+    attachment = generate.call_args.kwargs["attachments"][0]["media_content_id"]
+    assert attachment == f"media-source://media_source/local/bonusscanner/bonnen/{receipt['id']}.jpg"
+    assert (tmp_path / "bonusscanner" / "bonnen" / f"{receipt['id']}.jpg").read_bytes() == b"jpgdata"
+    assert receipt["proposal"][0]["match"]["uid"] == "1"
+    assert receipt["proposal"][2]["extra"] is True
+    assert body["receipts"][0]["candidates"][0]["uid"] == "1"
+
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id(
+        {
+            "type": f"{DOMAIN}/receipt_confirm",
+            "entry_id": entry.entry_id,
+            "receipt_id": receipt["id"],
+            "links": [{"line": 0, "todo_entity": "todo.ah", "uid": "1"}, {"line": 2, "extra": True}],
+        }
+    )
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["applied"] == 2
+    savings = msg["result"]["entries"][0]["savings"]
+    assert savings["month"]["exact"] == 12.99 and savings["month"]["estimated"] == 0
+    record = coordinator.storage.savings[0]
+    assert record["price"] == 5.99 and record["price_source"] == "receipt" and not record["estimate"]
+
+    await ws.send_json_auto_id({"type": f"{DOMAIN}/receipt_delete", "entry_id": entry.entry_id, "receipt_id": receipt["id"]})
+    assert (await ws.receive_json())["success"]
+    assert not (tmp_path / "bonusscanner" / "bonnen" / f"{receipt['id']}.jpg").exists()
+    assert len(coordinator.storage.savings) == 2  # bevestigde bedragen blijven

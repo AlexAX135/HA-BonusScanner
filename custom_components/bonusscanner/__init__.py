@@ -17,6 +17,7 @@ from .icons import async_setup_icons
 from .intents import CONF_ASSIST, async_register_intents, async_sync_sentences
 from .notifications import BonusscannerNotifier
 from .panel import async_register_panel, async_unregister_panel
+from .receipt_scanner import ReceiptUploadView
 from .websocket import async_register_websocket
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +31,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Registreer de websocket-commando's voor het paneel."""
     async_register_websocket(hass)
     async_register_intents(hass)
+    if hass.http is not None:
+        hass.http.register_view(ReceiptUploadView())
     return True
 
 

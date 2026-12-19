@@ -8,11 +8,12 @@
 // exclude_stores: [Action]      deze winkels niet tonen (alleen in deze kaart)
 // ask_price: true               bij afvinken om de prijs vragen als die onbekend is
 // show_savings: true            besparing van deze maand in de kop
+// show_scan: true               knop "Bonnetje scannen" in de kop
 //
 // Toont de lijst met per item de beste aanbieding die BonusScanner vond. Items
 // toevoegen, hernoemen, afvinken en verwijderen kan direct in de kaart.
 
-import { LOGO_CSS, STORE_OPTIONS, discount, esc, euro, friendly, logoHtml, money, needsPrice, norm, period, todoLists, wireLogos } from "./common.js";
+import { LOGO_CSS, STORE_OPTIONS, discount, esc, euro, friendly, logoHtml, money, needsPrice, norm, period, scanSummary, todoLists, uploadReceipt, wireLogos } from "./common.js";
 
 const itemTerm = (summary) => norm(String(summary || "").replace(/^\s*\d+(?:[.,]\d+)?\s*(?:x|×|st\.?|stuks)?\s+/i, ""));
 
@@ -37,6 +38,7 @@ class BonusscannerListCard extends HTMLElement {
         { name: "expand_deals", selector: { boolean: {} } },
         { name: "ask_price", selector: { boolean: {} } },
         { name: "show_savings", selector: { boolean: {} } },
+        { name: "show_scan", selector: { boolean: {} } },
         {
           name: "exclude_stores",
           selector: { select: { multiple: true, custom_value: true, mode: "dropdown", options: STORE_OPTIONS } },
@@ -50,6 +52,7 @@ class BonusscannerListCard extends HTMLElement {
           expand_deals: "Alle aanbiedingen per item standaard openklappen",
           ask_price: "Bij afvinken om de prijs vragen als die onbekend is",
           show_savings: "Besparing van deze maand tonen",
+          show_scan: "Knop Bonnetje scannen tonen",
           exclude_stores: "Winkels niet tonen in deze kaart",
         })[s.name],
     };
@@ -59,7 +62,7 @@ class BonusscannerListCard extends HTMLElement {
     if (!config.entity) throw new Error("Kies een to-do-lijst (entity: todo.…)");
     const changed = config.entity !== this._config?.entity;
     if (Boolean(config.expand_deals) !== Boolean(this._config?.expand_deals)) this._toggled = new Set();
-    this._config = { show_completed: true, expand_deals: false, exclude_stores: [], ask_price: true, show_savings: true, ...config };
+    this._config = { show_completed: true, expand_deals: false, exclude_stores: [], ask_price: true, show_savings: true, show_scan: true, ...config };
     this._toggled = this._toggled || new Set();
     if (changed) {
       this._items = null;
@@ -205,6 +208,21 @@ class BonusscannerListCard extends HTMLElement {
     } catch (err) {
       this._flash(err?.message || String(err));
     }
+  }
+
+  async _scan(file) {
+    if (!file) return;
+    this._scanning = true;
+    this._render();
+    try {
+      const res = await uploadReceipt(this._hass, file, this._entry()?.entry_id);
+      this._scanned = scanSummary(res.receipt);
+      await this._loadDeals();
+    } catch (err) {
+      this._flash(err?.message || String(err));
+    }
+    this._scanning = false;
+    this._render();
   }
 
   async _feedback(hit, value) {
@@ -392,6 +410,13 @@ class BonusscannerListCard extends HTMLElement {
         .fb { border: 1px solid var(--divider-color, #ddd); background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
         .fb.yes:hover { border-color: var(--success-color, #43a047); color: var(--success-color, #43a047); }
         .fb.no:hover { border-color: var(--error-color, #db4437); color: var(--error-color, #db4437); }
+        .scan { cursor: pointer; color: var(--secondary-text-color); display: inline-flex; padding: 4px; border-radius: 50%; --mdc-icon-size: 20px; }
+        .scan:hover { background: rgba(127, 127, 127, .12); color: var(--primary-color); }
+        .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+        .scanned { display: flex; align-items: center; gap: 8px; margin: 0 16px 10px; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: rgba(var(--rgb-primary-color, 3,169,244), .1); }
+        .scanned span { flex: 1; }
+        .scanned a { color: var(--primary-color); font-weight: 500; text-decoration: none; }
+        .close-scan { border: 0; background: none; color: var(--secondary-text-color); cursor: pointer; display: inline-flex; --mdc-icon-size: 16px; }
         .prompt { margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: rgba(var(--rgb-success-color, 67,160,71), .12); font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
         .prompt-row { display: flex; align-items: center; gap: 6px; }
         .prompt .price { width: 90px; font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color, #ddd); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
@@ -400,11 +425,12 @@ class BonusscannerListCard extends HTMLElement {
         .foot { height: 8px; }
       </style>
       <ha-card>
-        <div class="head"><span class="mark"><ha-icon icon="mdi:cart-outline"></ha-icon></span><span class="title">${esc(title)}</span>${this._items ? `<span class="count">${withDeal ? `${withDeal} in de aanbieding · ` : ""}${open.length} te halen</span>` : ""}</div>
+        <div class="head"><span class="mark"><ha-icon icon="mdi:cart-outline"></ha-icon></span><span class="title">${esc(title)}</span>${this._config.show_scan && this._data ? `<label class="scan" title="Bonnetje scannen"><input type="file" accept="image/*" capture="environment" hidden ${this._scanning ? "disabled" : ""}><ha-icon icon="${this._scanning ? "mdi:loading" : "mdi:receipt-text-outline"}" class="${this._scanning ? "spin" : ""}"></ha-icon></label>` : ""}${this._items ? `<span class="count">${withDeal ? `${withDeal} in de aanbieding · ` : ""}${open.length} te halen</span>` : ""}</div>
         ${saved?.actions ? `<div class="saved"><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>${esc(money(saved.total))} bespaard deze maand${saved.estimated ? ` <span title="waarvan geschat">(≈ ${esc(money(saved.estimated))} geschat)</span>` : ""}</div>` : ""}
         <form class="add"><input class="new" placeholder="Item toevoegen, bv. 2 pak koffie" enterkeyhint="done"><button type="submit" title="Toevoegen"><ha-icon icon="mdi:plus"></ha-icon></button></form>
         ${hint}
         ${this._message ? `<div class="msg ${this._messageOk ? "ok" : ""}">${esc(this._message)}</div>` : ""}
+        ${this._scanned ? `<div class="scanned"><span>${esc(this._scanned)}</span><a href="/bonusscanner#bon" class="check-bon">Controleren</a><button class="close-scan" title="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>` : ""}
         ${this._prompt ? `<form class="prompt"><div class="prompt-text"><b>${esc(this._prompt.item)}</b> afgevinkt met ${esc(this._prompt.hit.deal_text || "actie")} bij ${esc(this._prompt.hit.store)}. Wat kost het normaal per stuk?</div>
           <div class="prompt-row"><span class="eur">€</span><input class="price" inputmode="decimal" placeholder="bv. 1,19" value="${this._prompt.price ? esc(String(this._prompt.price.toFixed(2)).replace(".", ",")) : ""}" aria-label="Normale prijs per stuk"><button type="submit" class="save">Opslaan</button><button type="button" class="skip">Overslaan</button></div></form>` : ""}
         ${body}
@@ -425,6 +451,13 @@ class BonusscannerListCard extends HTMLElement {
       input.focus();
     });
     root.querySelector(".track")?.addEventListener("click", () => this._track());
+    root.querySelector(".scan input")?.addEventListener("change", (ev) => this._scan(ev.target.files?.[0]));
+    root.querySelector(".close-scan")?.addEventListener("click", () => { this._scanned = null; this._render(); });
+    root.querySelector(".check-bon")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      history.pushState(null, "", "/bonusscanner#bon");
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    });
     root.querySelectorAll(".fb").forEach((b) =>
       b.addEventListener("click", (ev) => {
         ev.preventDefault();

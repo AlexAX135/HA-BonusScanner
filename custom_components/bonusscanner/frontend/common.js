@@ -216,3 +216,43 @@ export const SPARK_CSS = `
 export const needsPrice = (hit) => Boolean(hit.general) || !(Number(hit.price_was) > 0);
 
 export const money = (v) => (typeof v === "number" ? `€ ${v.toFixed(2).replace(".", ",")}` : "");
+
+// ---- Bonnetje scannen ----
+// Grote telefoonfoto's verkleinen (scheelt uploadtijd en AI-kosten); een bon blijft goed leesbaar.
+export const shrinkImage = async (file, max = 2000) => {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 2_500_000) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    return blob ? new File([blob], "bon.jpg", { type: "image/jpeg" }) : file;
+  } catch (_err) {
+    return file;
+  }
+};
+
+export const uploadReceipt = async (hass, file, entryId) => {
+  const body = new FormData();
+  body.append("file", await shrinkImage(file));
+  if (entryId) body.append("entry_id", entryId);
+  const resp = await hass.fetchWithAuth("/api/bonusscanner/receipt", { method: "POST", body });
+  let data = {};
+  try {
+    data = await resp.json();
+  } catch (_err) {
+    /* geen JSON */
+  }
+  if (!resp.ok) throw new Error(data.message || `Fout ${resp.status}`);
+  return data;
+};
+
+export const scanSummary = (receipt) => {
+  const lines = receipt.lines.length;
+  const linked = receipt.proposal.filter((p) => p.match).length;
+  const extra = receipt.proposal.filter((p) => p.extra).length;
+  return `Bon gelezen: ${lines} ${lines === 1 ? "regel" : "regels"}, ${linked} gekoppeld aan je lijst${extra ? `, ${extra} met korting buiten je lijst` : ""}.`;
+};
