@@ -23,7 +23,8 @@ een tweede kleur; stel die in met `--icon-secondary-color` (anders 50% van de ic
 | `bsi:makro` | Wikimedia Commons, *File:Makro Europe logo.svg* (overgetrokken) | zie bronpagina |
 
 **Logo's in volle kleur.** Voor de winkeltegels in het paneel en de kaart staan in `logos/` ook
-logo's in volle kleur (nu: PLUS, uit *File:PLUS supermarket logo.svg*). Die gaan vóór het `bsi:`-icoon.
+logo's in volle kleur (PLUS uit *File:PLUS supermarket logo.svg*, Lidl uit *File:Lidl-Logo.svg*, Aldi uit
+*File:Logo Aldi Nord.svg*, alle van Wikimedia Commons). Die gaan vóór het `bsi:`-icoon.
 
 **Merkrecht.** De merken en logo's zijn eigendom van de betreffende winkels. Ze worden hier alleen
 gebruikt om de winkel aan te duiden; dat impliceert geen goedkeuring of samenwerking. Wil een

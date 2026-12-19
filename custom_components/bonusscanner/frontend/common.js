@@ -19,13 +19,13 @@ export const euro = (v) =>
 // Volgorde per winkel: eigen SVG/PNG in /config/www/bonusscanner/ > bsi:-icoon uit
 // de eigen iconset > officieel icoon dat Home Assistant van de site van de winkel
 // heeft gehaald > gekleurde beginletters. fg/fg2: kleuren van het icoon op de tegel;
-// logo: er staat een logo in volle kleur in frontend/logos/<slug>.svg.
+// logo: er staat een logo in volle kleur in frontend/logos/<slug>.svg ("fill": logo vult de hele tegel).
 
 export const STORES = {
   "albert heijn": { color: "#04ace6" },
   jumbo: { color: "#ffcc00", fg: "#000" },
-  lidl: { color: "#0050aa", fg: "#fff000", fg2: "#e60a14" },
-  aldi: { color: "#00005f" },
+  lidl: { color: "#0050aa", fg: "#fff000", fg2: "#e60a14", logo: "fill" },
+  aldi: { color: "#00005f", logo: "fill" },
   plus: { color: "#7fbb1d", logo: true },
   dirk: { color: "#d2001e" },
   hoogvliet: { color: "#50abf4" },
@@ -65,7 +65,7 @@ export const logoHtml = (name, size = 32, icons = {}) => {
   const base = bsi
     ? `<ha-icon class="brand" icon="${esc(bsi)}"></ha-icon>`
     : `<span class="initials" style="font-size:${Math.max(9, Math.round(size * 0.34))}px">${esc(initials(name))}</span>`;
-  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--logo-fg:${info.fg || "#fff"};${info.fg2 ? `--icon-secondary-color:${info.fg2};--icon-secondary-opactity:1;` : ""}--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
+  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--logo-fg:${info.fg || "#fff"};${info.fg2 ? `--icon-secondary-color:${info.fg2};--icon-secondary-opactity:1;` : ""}--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt=""${info.logo === "fill" ? ' class="fill"' : ""} data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
 };
 
 // Koppel de terugval-keten aan alle logo's in een root.
@@ -95,6 +95,7 @@ export const LOGO_CSS = `
   .logo .initials { margin: auto; color: var(--logo-fg, #fff); font-weight: 700; letter-spacing: .02em; }
   .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; box-sizing: border-box; padding: 8%; border: 1px solid rgba(0, 0, 0, .08); border-radius: inherit; }
   .logo img.ok { display: block; }
+  .logo img.fill { padding: 0; border: 0; }
   .logo ha-icon.brand { margin: auto; color: var(--logo-fg, #fff); display: flex; }
 `;
 
