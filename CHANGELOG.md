@@ -4,6 +4,14 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.9.0]
+
+### Nieuw
+- **Assist**: vraag "Wat is er in de aanbieding?", "Is koffie in de aanbieding?", "Wat van mijn
+  boodschappenlijst is in de aanbieding?" of "Waar is mijn boodschappenlijst het goedkoopst?".
+  De Nederlandse zinnen zet je aan of uit in het paneel; een AI-assistent kan de vragen ook
+  zonder die zinnen gebruiken.
+
 ## [0.8.0]
 
 ### Nieuw

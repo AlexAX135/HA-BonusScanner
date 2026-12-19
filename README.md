@@ -69,6 +69,23 @@ Onder *Instellingen → Meldingen* in het paneel zet je pushberichten aan:
 
 Tik je op het bericht, dan opent het BonusScanner-paneel.
 
+## Assist (spraak)
+
+Items op je boodschappenlijst zetten kan Assist zelf al. BonusScanner voegt vragen over aanbiedingen
+toe:
+
+| Vraag | Antwoord |
+|---|---|
+| *Wat is er in de aanbieding?* / *… bij de Jumbo?* | de beste aanbiedingen voor je zoektermen en lijst |
+| *Is koffie in de aanbieding?* / *Zijn er aanbiedingen voor pindakaas?* | zoekt in álle aanbiedingen, ook zonder vaste zoekterm |
+| *Wat van mijn boodschappenlijst is in de aanbieding?* | per item de beste aanbieding |
+| *Waar is mijn boodschappenlijst het goedkoopst?* | de winkel met de meeste items in de aanbieding en de besparing |
+
+Zet in het paneel onder *Instellingen → Assist* de schakelaar aan. BonusScanner zet dan de
+Nederlandse zinnen in `custom_sentences/nl/bonusscanner.yaml` en laadt Assist opnieuw; uitzetten haalt
+het bestand weer weg. Gebruik je een AI-assistent in Assist (bijv. OpenAI of Anthropic), dan kan die
+de vragen ook zonder deze zinnen beantwoorden.
+
 ## Dashboardkaarten
 
 De integratie laadt de kaarten automatisch; je hoeft geen resource toe te voegen. Kies op een dashboard

@@ -1,0 +1,258 @@
+"""Assist: vragen over aanbiedingen die de standaard-Assist niet kent.
+
+Items op een to-do-lijst zetten kan Assist zelf al; deze intents voegen toe:
+- BonusScannerDeals: wat is er in de aanbieding (eventueel bij één winkel)?
+- BonusScannerSearch: is <product> in de aanbieding?
+- BonusScannerListDeals: wat van mijn boodschappenlijst is in de aanbieding?
+- BonusScannerCheapest: waar is mijn boodschappenlijst het voordeligst?
+
+De Nederlandse zinnen staan in sentences/nl.yaml. Het paneel zet ze desgewenst in
+<config>/custom_sentences/nl/. Een AI-assistent (LLM) kan de intents ook zonder
+die zinnen gebruiken.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+import logging
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv, intent
+
+from .const import CONF_STORES, CONF_WEEK, DOMAIN, WEEK_THIS
+from .matching import keyword_terms, match_deals, normalize
+
+_LOGGER = logging.getLogger(__name__)
+
+CONF_ASSIST = "assist"
+SENTENCES_FILE = Path(__file__).parent / "sentences" / "nl.yaml"
+SENTENCES_TARGET = ("custom_sentences", "nl", "bonusscanner.yaml")
+MARKER = "# Beheerd door BonusScanner"
+MAX_SPOKEN = 3
+
+
+def _entries(hass: HomeAssistant) -> list[Any]:
+    return [
+        e
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.state is ConfigEntryState.LOADED and e.runtime_data.data is not None
+    ]
+
+
+def _discount(hit: dict[str, Any]) -> float:
+    for key in ("effective_pct", "discount_pct"):
+        value = hit.get(key)
+        if isinstance(value, (int, float)) and value > 0:
+            return float(value)
+    return 0.0
+
+
+def _euro(value: Any) -> str:
+    return f"{value:.2f}".replace(".", ",") + " euro" if isinstance(value, (int, float)) else ""
+
+
+def _saving(hit: dict[str, Any]) -> float:
+    now, was = hit.get("price_now"), hit.get("price_was")
+    if isinstance(now, (int, float)) and isinstance(was, (int, float)) and was > now:
+        return was - now
+    return 0.0
+
+
+def _spoken(hit: dict[str, Any]) -> str:
+    deal = hit.get("deal_text") or (_euro(hit.get("price_now")) and f"voor {_euro(hit.get('price_now'))}")
+    return f"{hit.get('title')} bij {hit.get('store')}{', ' + deal if deal else ''}"
+
+
+def _join(parts: list[str]) -> str:
+    if len(parts) <= 1:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " en " + parts[-1]
+
+
+def _best(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: dict[str, dict[str, Any]] = {}
+    for hit in hits:
+        seen.setdefault(f"{hit.get('store')}|{hit.get('title')}", hit)
+    return sorted(seen.values(), key=lambda h: -_discount(h))
+
+
+def _filter_store(hits: list[dict[str, Any]], store: str | None) -> list[dict[str, Any]]:
+    if not store:
+        return hits
+    wanted = normalize(store)
+    return [h for h in hits if normalize(h.get("store") or "") == wanted]
+
+
+def _say(intent_obj: intent.Intent, text: str) -> intent.IntentResponse:
+    response = intent_obj.create_response()
+    response.async_set_speech(text)
+    return response
+
+
+class _Base(intent.IntentHandler):
+    def _entries_or_error(self, intent_obj: intent.Intent) -> list[Any]:
+        entries = _entries(intent_obj.hass)
+        if not entries:
+            raise intent.IntentHandleError("BonusScanner heeft nog geen aanbiedingen geladen")
+        return entries
+
+
+class DealsIntent(_Base):
+    intent_type = "BonusScannerDeals"
+    description = "Noemt de beste supermarktaanbiedingen voor de vaste zoektermen en de boodschappenlijst, optioneel bij één winkel."
+
+    @property
+    def slot_schema(self) -> dict:
+        return {vol.Optional("store"): cv.string}
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        slots = self.async_validate_slots(intent_obj.slots)
+        store = slots.get("store", {}).get("value")
+        hits = []
+        for entry in self._entries_or_error(intent_obj):
+            hits += entry.runtime_data.data.list_hits + entry.runtime_data.data.keyword_hits
+        hits = _best(_filter_store(hits, store))
+        where = f" bij {store}" if store else ""
+        if not hits:
+            return _say(intent_obj, f"Ik zie nu geen aanbiedingen{where} voor je zoektermen of boodschappenlijst.")
+        top = [_spoken(h) for h in hits[:MAX_SPOKEN]]
+        more = f" En nog {len(hits) - MAX_SPOKEN} meer in BonusScanner." if len(hits) > MAX_SPOKEN else ""
+        noun = "aanbieding" if len(hits) == 1 else "aanbiedingen"
+        return _say(intent_obj, f"Ik heb {len(hits)} {noun}{where} voor je. {_join(top)}.{more}")
+
+
+class SearchIntent(_Base):
+    intent_type = "BonusScannerSearch"
+    description = "Zoekt of een product nu in de aanbieding is bij de supermarkten, ook als het geen vaste zoekterm is."
+
+    @property
+    def slot_schema(self) -> dict:
+        return {vol.Required("product"): cv.string, vol.Optional("store"): cv.string}
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        slots = self.async_validate_slots(intent_obj.slots)
+        product = slots["product"]["value"].strip()
+        store = slots.get("store", {}).get("value")
+        hits: list[dict[str, Any]] = []
+        for entry in self._entries_or_error(intent_obj):
+            source = entry.runtime_data.source
+            if source is None:
+                continue
+            options = entry.options
+            stores = [store] if store else options.get(CONF_STORES, [])
+            hits += await intent_obj.hass.async_add_executor_job(
+                match_deals, source, keyword_terms([product]), stores, options.get(CONF_WEEK, WEEK_THIS)
+            )
+        hits = _best(hits)
+        where = f" bij {store}" if store else ""
+        if not hits:
+            return _say(intent_obj, f"Nee, {product} is nu niet in de aanbieding{where}.")
+        top = [_spoken(h) for h in hits[:MAX_SPOKEN]]
+        more = f" Er zijn nog {len(hits) - MAX_SPOKEN} andere." if len(hits) > MAX_SPOKEN else ""
+        return _say(intent_obj, f"Ja, {product} is in de aanbieding{where}: {_join(top)}.{more}")
+
+
+class ListDealsIntent(_Base):
+    intent_type = "BonusScannerListDeals"
+    description = "Noemt welke items op de boodschappenlijst nu in de aanbieding zijn en waar."
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        per_item: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for entry in self._entries_or_error(intent_obj):
+            for hit in entry.runtime_data.data.list_hits:
+                per_item[hit.get("item") or hit.get("match")].append(hit)
+        if not per_item:
+            return _say(intent_obj, "Er staat nu niets van je boodschappenlijst in de aanbieding.")
+        parts = []
+        for item, hits in sorted(per_item.items(), key=lambda kv: -_discount(_best(kv[1])[0])):
+            best = _best(hits)[0]
+            parts.append(f"{item} bij {best.get('store')}{', ' + best['deal_text'] if best.get('deal_text') else ''}")
+        count = len(parts)
+        more = f" En nog {count - MAX_SPOKEN}." if count > MAX_SPOKEN else ""
+        noun = "item" if count == 1 else "items"
+        return _say(intent_obj, f"{count} {noun} van je lijst {'is' if count == 1 else 'zijn'} in de aanbieding: {_join(parts[:MAX_SPOKEN])}.{more}")
+
+
+class CheapestIntent(_Base):
+    intent_type = "BonusScannerCheapest"
+    description = "Vertelt bij welke supermarkt de meeste items van de boodschappenlijst in de aanbieding zijn en hoeveel je bespaart."
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        per_store: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+        for entry in self._entries_or_error(intent_obj):
+            for hit in entry.runtime_data.data.list_hits:
+                item = hit.get("item") or hit.get("match") or ""
+                current = per_store[hit.get("store") or "?"].get(item)
+                # Per winkel per item de grootste besparing tellen.
+                if current is None or _saving(hit) > _saving(current):
+                    per_store[hit.get("store") or "?"][item] = hit
+        if not per_store:
+            return _say(intent_obj, "Er staat nu niets van je boodschappenlijst in de aanbieding, dus het maakt niet uit waar je heen gaat.")
+        ranking = sorted(
+            ((store, len(items), sum(_saving(h) for h in items.values())) for store, items in per_store.items()),
+            key=lambda r: (-r[1], -r[2]),
+        )
+        store, count, saving = ranking[0]
+        text = f"Bij {store}: daar {'is' if count == 1 else 'zijn'} {count} {'item' if count == 1 else 'items'} van je lijst in de aanbieding"
+        text += f" en bespaar je ongeveer {_euro(saving)}." if saving else "."
+        if len(ranking) > 1:
+            nxt, ncount, _ = ranking[1]
+            text += f" Daarna {nxt} met {ncount}."
+        return _say(intent_obj, text)
+
+
+HANDLERS = (DealsIntent, SearchIntent, ListDealsIntent, CheapestIntent)
+
+
+@callback
+def async_register_intents(hass: HomeAssistant) -> None:
+    for handler in HANDLERS:
+        intent.async_register(hass, handler())
+
+
+def _target(hass: HomeAssistant) -> Path:
+    return Path(hass.config.path(*SENTENCES_TARGET))
+
+
+def _write_sentences(target: Path, stores: list[str]) -> bool:
+    text = SENTENCES_FILE.read_text(encoding="utf-8")
+    values = "\n".join(f'      - "{s}"' for s in sorted(set(stores)) if '"' not in s)
+    text = text.replace("      - __STORES__", values or '      - "Albert Heijn"')
+    if target.exists() and target.read_text(encoding="utf-8") == text:
+        return False
+    if target.exists() and MARKER not in target.read_text(encoding="utf-8"):
+        raise OSError(f"{target} bestaat al en is niet van BonusScanner")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return True
+
+
+def _remove_sentences(target: Path) -> bool:
+    if target.exists() and MARKER in target.read_text(encoding="utf-8"):
+        target.unlink()
+        return True
+    return False
+
+
+async def async_sync_sentences(hass: HomeAssistant, enabled: bool, stores: list[str]) -> bool:
+    """Zet de Assist-zinnen in custom_sentences of haal ze weg. True als er iets veranderde."""
+    target = _target(hass)
+    if enabled:
+        changed = await hass.async_add_executor_job(_write_sentences, target, stores)
+    else:
+        changed = await hass.async_add_executor_job(_remove_sentences, target)
+    if changed and hass.services.has_service("conversation", "reload"):
+        await hass.services.async_call("conversation", "reload", {}, blocking=True)
+    return changed
+
+
+async def async_sentences_installed(hass: HomeAssistant) -> bool:
+    target = _target(hass)
+    return await hass.async_add_executor_job(
+        lambda: target.exists() and MARKER in target.read_text(encoding="utf-8")
+    )

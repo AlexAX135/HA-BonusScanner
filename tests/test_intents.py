@@ -1,0 +1,108 @@
+"""Tests voor de Assist-intents en het installeren van de zinnen."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+import yaml
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+
+from homeassistant.const import CONF_URL
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.helpers import intent
+
+from custom_components.bonusscanner.const import (
+    CONF_KEYWORDS,
+    CONF_STORES,
+    CONF_TODO_ENTITIES,
+    CONF_WEEK,
+    DEFAULT_URL,
+    DOMAIN,
+)
+
+FROZEN = "2026-12-18 12:00:00+01:00"
+
+
+@pytest.fixture(autouse=True)
+def no_icon_downloads():
+    with patch("custom_components.bonusscanner.icons.IconManager.async_update"):
+        yield
+
+
+@pytest.fixture
+async def entry(hass: HomeAssistant, aioclient_mock, payload_text) -> MockConfigEntry:
+    hass.states.async_set("todo.albert_heijn", "2")
+
+    async def get_items(call: ServiceCall):
+        return {"todo.albert_heijn": {"items": [{"summary": s, "status": "needs_action"} for s in ("2 pepsi", "brood")]}}
+
+    hass.services.async_register("todo", "get_items", get_items, supports_response=SupportsResponse.ONLY)
+    aioclient_mock.get(DEFAULT_URL, text=payload_text)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="BonusScanner",
+        data={CONF_URL: DEFAULT_URL},
+        options={CONF_KEYWORDS: ["koffie"], CONF_TODO_ENTITIES: ["todo.albert_heijn"], CONF_STORES: [], CONF_WEEK: "deze"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _ask(hass, name, **slots) -> str:
+    response = await intent.async_handle(hass, "test", name, {k: {"value": v} for k, v in slots.items()}, language="nl")
+    return response.speech["plain"]["speech"]
+
+
+@pytest.mark.freeze_time(FROZEN)
+async def test_intents(hass: HomeAssistant, entry) -> None:
+    text = await _ask(hass, "BonusScannerDeals")
+    assert text.startswith("Ik heb 3 aanbiedingen voor je. Douwe Egberts Aroma Rood koffiebonen bij Albert Heijn, 1+1 gratis")
+
+    assert "Ik zie nu geen aanbiedingen bij Vomar" in await _ask(hass, "BonusScannerDeals", store="Vomar")
+
+    text = await _ask(hass, "BonusScannerSearch", product="pepsi")
+    assert text == "Ja, pepsi is in de aanbieding: Pepsi Regular bij Albert Heijn, voor 1,50 euro."
+    # Pepsi Max is pas volgende week in de aanbieding (week-instelling: deze week).
+    assert "niet in de aanbieding" in await _ask(hass, "BonusScannerSearch", product="pepsi max")
+    assert await _ask(hass, "BonusScannerSearch", product="kaviaar") == "Nee, kaviaar is nu niet in de aanbieding."
+
+    text = await _ask(hass, "BonusScannerListDeals")
+    assert text.startswith("1 item van je lijst is in de aanbieding: 2 pepsi bij Albert Heijn")
+
+    text = await _ask(hass, "BonusScannerCheapest")
+    assert text.startswith("Bij Albert Heijn: daar is 1 item van je lijst in de aanbieding")
+
+
+@pytest.mark.freeze_time(FROZEN)
+async def test_sentences_install_and_remove(hass: HomeAssistant, entry, hass_ws_client) -> None:
+    reloads = async_mock_service(hass, "conversation", "reload")
+    client = await hass_ws_client(hass)
+    target = Path(hass.config.path("custom_sentences", "nl", "bonusscanner.yaml"))
+
+    await client.send_json_auto_id({"type": f"{DOMAIN}/set_options", "entry_id": entry.entry_id, "assist": {"enabled": True}})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["assist_installed"] is True
+    assert msg["result"]["entries"][0]["assist"]["enabled"] is True
+    data = yaml.safe_load(target.read_text(encoding="utf-8"))
+    assert {"Albert Heijn", "PLUS"} <= set(data["lists"]["store"]["values"])
+    assert len(reloads) == 1
+
+    await client.send_json_auto_id({"type": f"{DOMAIN}/set_options", "entry_id": entry.entry_id, "assist": {"enabled": False}})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"]["assist_installed"] is False
+    assert not target.exists()
+    assert len(reloads) == 2
+
+    # Een eigen bestand met dezelfde naam wordt niet overschreven.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("language: nl\n", encoding="utf-8")
+    await client.send_json_auto_id({"type": f"{DOMAIN}/set_options", "entry_id": entry.entry_id, "assist": {"enabled": True}})
+    msg = await client.receive_json()
+    assert not msg["success"] and msg["error"]["code"] == "assist_failed"
+    assert target.read_text(encoding="utf-8") == "language: nl\n"
+    target.unlink()

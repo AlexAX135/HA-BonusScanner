@@ -25,6 +25,7 @@ from .const import (
 from .coordinator import BonusscannerConfigEntry, BonusscannerError, async_fetch_payload
 from .icons import async_icon_urls, async_retry_missing_icons
 from .matching import clean_keywords
+from .intents import CONF_ASSIST, async_sentences_installed, async_sync_sentences
 from .notifications import CONF_NOTIFY, NOTIFY_SCHEMA, notify_settings
 
 
@@ -67,6 +68,7 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "last_update_success": coordinator.last_update_success,
         "notify": notify_settings(options),
         "notify_last_sent": coordinator.notifier.last_sent if coordinator.notifier else None,
+        "assist": {"enabled": False, **(options.get(CONF_ASSIST) or {})},
     }
 
 
@@ -74,6 +76,7 @@ async def _result(hass: HomeAssistant) -> dict[str, Any]:
     integration = await async_get_integration(hass, DOMAIN)
     return {
         "version": str(integration.version),
+        "assist_installed": await async_sentences_installed(hass),
         "icons": async_icon_urls(hass),
         "entries": [_entry_payload(e) for e in _loaded_entries(hass)],
     }
@@ -134,6 +137,7 @@ async def ws_set_keywords(
         vol.Optional(CONF_WEEK): vol.In(WEEK_OPTIONS),
         vol.Optional(CONF_URL): vol.Url(),
         vol.Optional(CONF_NOTIFY): NOTIFY_SCHEMA,
+        vol.Optional(CONF_ASSIST): vol.Schema({vol.Required("enabled"): bool}),
     }
 )
 @websocket_api.require_admin
@@ -157,6 +161,15 @@ async def ws_set_options(
         options[CONF_WEEK] = msg[CONF_WEEK]
     if CONF_NOTIFY in msg:
         options[CONF_NOTIFY] = {**notify_settings(options), **msg[CONF_NOTIFY]}
+    if CONF_ASSIST in msg:
+        coordinator = entry.runtime_data
+        stores = coordinator.data.source.available_stores if coordinator.data else []
+        try:
+            await async_sync_sentences(hass, msg[CONF_ASSIST]["enabled"], stores)
+        except OSError as err:
+            connection.send_error(msg["id"], "assist_failed", str(err))
+            return
+        options[CONF_ASSIST] = dict(msg[CONF_ASSIST])
 
     data = dict(entry.data)
     url_changed = CONF_URL in msg and msg[CONF_URL] != data.get(CONF_URL, DEFAULT_URL)

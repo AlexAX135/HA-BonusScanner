@@ -108,6 +108,11 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
         )
 
     @property
+    def source(self) -> Source | None:
+        """De opgehaalde (afgeslankte) bron met alle aanbiedingen."""
+        return self._source
+
+    @property
     def todo_entities(self) -> list[str]:
         return list(self.config_entry.options.get(CONF_TODO_ENTITIES, []))
 

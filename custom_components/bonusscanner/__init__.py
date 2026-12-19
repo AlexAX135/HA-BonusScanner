@@ -14,6 +14,7 @@ from homeassistant.loader import async_get_integration
 from .const import DOMAIN
 from .coordinator import BonusscannerConfigEntry, BonusscannerCoordinator
 from .icons import async_setup_icons
+from .intents import CONF_ASSIST, async_register_intents, async_sync_sentences
 from .notifications import BonusscannerNotifier
 from .panel import async_register_panel, async_unregister_panel
 from .websocket import async_register_websocket
@@ -28,6 +29,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Registreer de websocket-commando's voor het paneel."""
     async_register_websocket(hass)
+    async_register_intents(hass)
     return True
 
 
@@ -48,6 +50,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: BonusscannerConfigEntry)
     except Exception:  # noqa: BLE001 - paneel mag de sensoren niet blokkeren
         _LOGGER.exception("Kon het BonusScanner-paneel niet in de zijbalk zetten")
     await async_setup_icons(hass, coordinator.data.source.available_stores)
+    if (entry.options.get(CONF_ASSIST) or {}).get("enabled"):
+        try:
+            await async_sync_sentences(hass, True, coordinator.data.source.available_stores)
+        except OSError as err:
+            _LOGGER.warning("Assist-zinnen niet bijgewerkt: %s", err)
     return True
 
 

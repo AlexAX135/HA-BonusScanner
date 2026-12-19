@@ -1,0 +1,46 @@
+# Beheerd door BonusScanner: dit bestand wordt overschreven of verwijderd via
+# Instellingen -> Assist in het BonusScanner-paneel. Eigen zinnen? Zet ze in een
+# ander bestand in deze map.
+language: nl
+intents:
+  BonusScannerDeals:
+    data:
+      - sentences:
+          - "wat is er [deze week] (in de aanbieding|in de bonus|in de actie)"
+          - "welke aanbiedingen zijn er [deze week]"
+          - "(zijn er|heb je) [nog] aanbiedingen [voor mij] [deze week]"
+          - "wat zijn de aanbiedingen [deze week]"
+      - sentences:
+          - "wat is er [deze week] (in de aanbieding|in de bonus|in de actie) (bij|van) [de] {store}"
+          - "welke aanbiedingen (heeft|zijn er bij) [de] {store}"
+          - "wat zijn de aanbiedingen (bij|van) [de] {store}"
+  BonusScannerSearch:
+    data:
+      - sentences:
+          - "(is|zijn) {product} [nu|deze week] (in de aanbieding|in de bonus|in de actie|afgeprijsd)"
+          - "(zijn er|is er) [een] aanbieding[en] (voor|van) {product}"
+          - "waar is {product} [nu|deze week] (in de aanbieding|in de bonus)"
+          - "zoek [een] aanbieding[en] (voor|van) {product}"
+      - sentences:
+          - "(is|zijn) {product} [nu|deze week] (in de aanbieding|in de bonus|in de actie) bij [de] {store}"
+          - "heeft [de] {store} [een] aanbieding[en] (voor|van) {product}"
+  BonusScannerListDeals:
+    data:
+      - sentences:
+          - "wat (van|op) mijn boodschappenlijst is (in de aanbieding|in de bonus|in de actie)"
+          - "(staat|is) er iets (van|op) mijn boodschappenlijst (in de aanbieding|in de bonus|in de actie)"
+          - "welke boodschappen zijn (in de aanbieding|in de bonus|in de actie)"
+          - "(aanbiedingen|bonus) voor mijn boodschappenlijst"
+  BonusScannerCheapest:
+    data:
+      - sentences:
+          - "waar (is|ben ik) [met] mijn boodschappenlijst het (goedkoopst|voordeligst)"
+          - "(welke|bij welke) (winkel|supermarkt) (is|ben ik) [het] (goedkoopst|voordeligst) [uit] [voor mijn boodschappen|voor mijn boodschappenlijst]"
+          - "waar moet ik [vandaag|deze week] boodschappen doen"
+          - "waar kan ik [het] (best|beste) boodschappen doen"
+lists:
+  product:
+    wildcard: true
+  store:
+    values:
+      - __STORES__

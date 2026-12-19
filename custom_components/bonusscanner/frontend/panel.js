@@ -283,6 +283,27 @@ class BonusscannerPanel extends HTMLElement {
       </section>`;
   }
 
+  _assistView(entry) {
+    const on = Boolean(entry.assist?.enabled);
+    const installed = Boolean(this._data?.assist_installed);
+    const disabled = this._saving ? "disabled" : "";
+    const examples = [
+      "Wat is er in de aanbieding?",
+      "Wat is er in de aanbieding bij de Jumbo?",
+      "Is koffie in de aanbieding?",
+      "Wat van mijn boodschappenlijst is in de aanbieding?",
+      "Waar is mijn boodschappenlijst het goedkoopst?",
+    ];
+    return `
+      <section class="card">
+        <h3><ha-icon icon="mdi:microphone-message"></ha-icon>Assist (spraak)</h3>
+        <p class="muted">Items op je lijst zetten kan Assist zelf al. BonusScanner voegt vragen over aanbiedingen toe, ook voor producten die geen vaste zoekterm zijn.</p>
+        <label class="switch"><input type="checkbox" class="opt-assist" ${on ? "checked" : ""} ${disabled}><span>Nederlandse zinnen voor Assist installeren</span></label>
+        <p class="muted small">${on && installed ? "Geïnstalleerd in <code>custom_sentences/nl/bonusscanner.yaml</code>." : on ? "Aan, maar het bestand ontbreekt. Zet de schakelaar uit en weer aan." : "Uit. Een AI-assistent (bijv. OpenAI of Claude in Assist) kan de vragen ook zonder deze zinnen gebruiken."}</p>
+        <div class="examples">${examples.map((e) => `<span class="example"><ha-icon icon="mdi:message-text-outline"></ha-icon>${esc(e)}</span>`).join("")}</div>
+      </section>`;
+  }
+
   async _testNotify(entry) {
     try {
       const res = await this._hass.callWS({ type: "bonusscanner/test_notify", entry_id: entry.entry_id });
@@ -328,6 +349,7 @@ class BonusscannerPanel extends HTMLElement {
         </div>
       </section>
       ${this._notifyView(entry)}
+      ${this._assistView(entry)}
       <section class="card">
         <h3><ha-icon icon="mdi:database-outline"></ha-icon>Bron</h3>
         <p class="muted">Standaard de openbare Bonusscanner-feed. Heb je een eigen fork, vul dan je eigen <code>deals.json</code>-URL in.</p>
@@ -470,6 +492,9 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         .btn[disabled] { opacity: .5; cursor: default; }
         .test-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
         .test-row .muted { margin: 0; }
+        .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+        .example { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--secondary-background-color); font-size: 13px; --mdc-icon-size: 16px; }
+        .example ha-icon { color: var(--primary-color); }
         .opt-url-form { display: flex; gap: 8px; }
         .opt-url { flex: 1; min-width: 0; }
         pre { background: var(--secondary-background-color); padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-x: auto; margin: 0; }
@@ -598,6 +623,7 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
       notify({ max_items: value });
     });
     root.querySelector(".opt-n-test")?.addEventListener("click", () => this._testNotify(entry));
+    root.querySelector(".opt-assist")?.addEventListener("change", (ev) => this._save({ assist: { enabled: ev.target.checked } }));
     root.querySelector(".opt-url-form")?.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const url = root.querySelector(".opt-url").value.trim();
