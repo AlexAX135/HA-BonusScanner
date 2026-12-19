@@ -53,21 +53,32 @@ Wijzigingen gelden direct, zonder herstart.
 De volledige bron (~640 KB) wordt nooit als attribuut opgeslagen; alleen de treffers.
 De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
 
-## Dashboardkaart
+## Dashboardkaarten
 
-De integratie laadt automatisch een kaart; je hoeft geen resource toe te voegen. Kies op een dashboard
-*Kaart toevoegen → BonusScanner*, of gebruik YAML:
+De integratie laadt de kaarten automatisch; je hoeft geen resource toe te voegen. Kies op een dashboard
+*Kaart toevoegen* en zoek op *BonusScanner*.
+
+**BonusScanner aanbiedingen**: de aanbiedingen voor je vaste zoektermen, hoogste korting eerst.
 
 ```yaml
 type: custom:bonusscanner-card
 title: Aanbiedingen     # optioneel
-mode: beide             # vast, lijst of beide
 max_items: 5
 show_upcoming: false    # ook aanbiedingen die nog moeten beginnen
 stores: [Lidl, Jumbo]   # optioneel
 ```
 
-Treffers op je boodschappenlijst staan bovenaan, daarna wat het eerst afloopt.
+**BonusScanner boodschappenlijst**: je to-do-lijst met bij elk item de beste aanbieding (hoogste
+korting; met `+2` zie je de andere). Je kunt items direct in de kaart toevoegen, aanpassen (klik op de
+naam), afvinken en verwijderen. Zoekt BonusScanner nog niet in die lijst, dan zet de knop
+*Zoek aanbiedingen* hem erbij.
+
+```yaml
+type: custom:bonusscanner-list-card
+entity: todo.boodschappen
+title: Boodschappen     # optioneel, standaard de naam van de lijst
+show_completed: true    # afgevinkte items ingeklapt tonen
+```
 
 ## Paneel in de zijbalk
 

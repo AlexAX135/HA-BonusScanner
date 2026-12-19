@@ -4,6 +4,17 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.7.0]
+
+### Nieuw
+- Nieuwe kaart **BonusScanner boodschappenlijst** (`custom:bonusscanner-list-card`): je
+  to-do-lijst met per item de beste aanbieding. Toevoegen, aanpassen, afvinken en verwijderen
+  direct in de kaart.
+
+### Gewijzigd
+- De kaart **BonusScanner aanbiedingen** (`custom:bonusscanner-card`) toont standaard alleen de
+  vaste zoektermen. Een bestaande kaart met `mode: beide` of `mode: lijst` blijft werken.
+
 ## [0.6.2]
 
 ### Nieuw

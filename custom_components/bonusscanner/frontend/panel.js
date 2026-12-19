@@ -266,11 +266,12 @@ class BonusscannerPanel extends HTMLElement {
         <p class="muted small">Bron bijgewerkt: ${esc(entry.generated || "onbekend")} · ${esc(entry.available_stores.length)} winkels · versie ${esc(this._data?.version || "?")}</p>
       </section>
       <section class="card">
-        <h3><ha-icon icon="mdi:view-dashboard-outline"></ha-icon>Dashboardkaart</h3>
-        <p class="muted">Voeg op een dashboard de kaart <b>BonusScanner</b> toe, of gebruik deze YAML:</p>
+        <h3><ha-icon icon="mdi:view-dashboard-outline"></ha-icon>Dashboardkaarten</h3>
+        <p class="muted">Voeg op een dashboard <b>BonusScanner aanbiedingen</b> of <b>BonusScanner boodschappenlijst</b> toe, of gebruik deze YAML:</p>
         <pre>type: custom:bonusscanner-card
-mode: beide        # vast, lijst of beide
 max_items: 5</pre>
+        <pre>type: custom:bonusscanner-list-card
+entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
       </section>`;
   }
 

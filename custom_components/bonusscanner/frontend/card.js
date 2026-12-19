@@ -1,48 +1,38 @@
-// BonusScanner-dashboardkaart. Wordt automatisch geladen door de integratie.
+// BonusScanner-aanbiedingenkaart. Wordt automatisch geladen door de integratie.
+// Voor je boodschappenlijst met aanbiedingen: zie list-card.js.
 //
 // type: custom:bonusscanner-card
 // title: Aanbiedingen        (optioneel)
-// mode: beide                vast | lijst | beide
+// mode: vast                 vast (standaard) | lijst | beide
 // max_items: 5
 // stores: [Lidl, Jumbo]      (optioneel, alleen deze winkels)
 // show_upcoming: false       ook aanbiedingen die nog moeten beginnen
 
 import { LOGO_CSS, discount, esc, euro, logoHtml, period, wireLogos } from "./common.js";
+import "./list-card.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 
 class BonusscannerCard extends HTMLElement {
   static getStubConfig() {
-    return { mode: "beide", max_items: 5 };
+    return { max_items: 5 };
   }
 
   static getConfigForm() {
     return {
       schema: [
         { name: "title", selector: { text: {} } },
-        {
-          name: "mode",
-          selector: {
-            select: {
-              mode: "dropdown",
-              options: [
-                { value: "beide", label: "Vaste zoektermen en boodschappenlijst" },
-                { value: "vast", label: "Alleen vaste zoektermen" },
-                { value: "lijst", label: "Alleen boodschappenlijst" },
-              ],
-            },
-          },
-        },
         { name: "max_items", selector: { number: { min: 1, max: 30, mode: "box" } } },
+        { name: "stores", selector: { text: { multiple: true } } },
         { name: "show_upcoming", selector: { boolean: {} } },
       ],
       computeLabel: (s) =>
-        ({ title: "Titel", mode: "Welke treffers", max_items: "Maximaal aantal", show_upcoming: "Ook aanbiedingen die nog moeten beginnen" })[s.name],
+        ({ title: "Titel", max_items: "Maximaal aantal", stores: "Alleen deze winkels (leeg = alle)", show_upcoming: "Ook aanbiedingen die nog moeten beginnen" })[s.name],
     };
   }
 
   setConfig(config) {
-    this._config = { mode: "beide", max_items: 5, show_upcoming: false, ...config };
+    this._config = { mode: "vast", max_items: 5, show_upcoming: false, ...config };
     this._render();
   }
 
@@ -111,7 +101,7 @@ class BonusscannerCard extends HTMLElement {
     let body;
     if (this._error) body = `<div class="empty">BonusScanner niet bereikbaar: ${esc(this._error)}</div>`;
     else if (!this._data) body = `<div class="empty">Laden…</div>`;
-    else if (!shown.length) body = `<div class="empty">Geen aanbiedingen voor je zoektermen of lijst.</div>`;
+    else if (!shown.length) body = `<div class="empty">Geen aanbiedingen voor je vaste zoektermen.</div>`;
     else
       body = shown
         .map((h) => {
@@ -170,8 +160,8 @@ if (!customElements.get("bonusscanner-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "bonusscanner-card",
-    name: "BonusScanner",
-    description: "Aanbiedingen voor je vaste zoektermen en je boodschappenlijst.",
+    name: "BonusScanner aanbiedingen",
+    description: "Aanbiedingen voor je vaste zoektermen, hoogste korting eerst.",
     preview: true,
     documentationURL: "https://github.com/AlexAX135/HA-BonusScanner",
   });

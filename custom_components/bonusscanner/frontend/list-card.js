@@ -1,0 +1,400 @@
+// BonusScanner-boodschappenlijstkaart. Wordt automatisch geladen via card.js.
+//
+// type: custom:bonusscanner-list-card
+// entity: todo.boodschappen     de to-do-lijst
+// title: Boodschappen           (optioneel, standaard de naam van de lijst)
+// show_completed: true          afgevinkte items tonen (ingeklapt)
+//
+// Toont de lijst met per item de beste aanbieding die BonusScanner vond. Items
+// toevoegen, hernoemen, afvinken en verwijderen kan direct in de kaart.
+
+import { LOGO_CSS, discount, esc, euro, friendly, logoHtml, period, todoLists, wireLogos } from "./common.js";
+
+const DEALS_REFRESH_MS = 5 * 60 * 1000;
+// De integratie zoekt ~2 s na een wijziging opnieuw; daarna halen we de treffers op.
+const REMATCH_DELAY_MS = 3500;
+
+const bestFirst = (a, b) =>
+  Number(period(a).upcoming) - Number(period(b).upcoming) || discount(b) - discount(a) || (period(a).days ?? 99) - (period(b).days ?? 99);
+
+class BonusscannerListCard extends HTMLElement {
+  static getStubConfig(hass) {
+    return { entity: todoLists(hass)[0] || "", show_completed: true };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "todo" } } },
+        { name: "title", selector: { text: {} } },
+        { name: "show_completed", selector: { boolean: {} } },
+      ],
+      computeLabel: (s) => ({ entity: "Boodschappenlijst", title: "Titel", show_completed: "Afgevinkte items tonen" })[s.name],
+    };
+  }
+
+  setConfig(config) {
+    if (!config.entity) throw new Error("Kies een to-do-lijst (entity: todo.…)");
+    const changed = config.entity !== this._config?.entity;
+    this._config = { show_completed: true, ...config };
+    this._open = this._open || new Set();
+    if (changed) {
+      this._items = null;
+      this._subscribe();
+    }
+    this._render();
+  }
+
+  getCardSize() {
+    return 3 + Math.min(this._items?.length || 3, 10);
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) {
+      this._subscribe();
+      this._loadDeals();
+    }
+  }
+
+  connectedCallback() {
+    this._timer = setInterval(() => this._loadDeals(), DEALS_REFRESH_MS);
+    if (this._hass && !this._unsub) this._subscribe();
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    clearTimeout(this._rematch);
+    this._unsubscribe();
+  }
+
+  // ---------- data ----------
+  _unsubscribe() {
+    const unsub = this._unsub;
+    this._unsub = null;
+    if (unsub) unsub.then((fn) => fn()).catch(() => {});
+  }
+
+  _subscribe() {
+    if (!this._hass || !this._config?.entity || !this.isConnected) return;
+    this._unsubscribe();
+    const entity = this._config.entity;
+    this._unsub = this._hass.connection.subscribeMessage(
+      (msg) => {
+        if (entity !== this._config.entity) return;
+        const before = this._items;
+        this._items = msg.items || [];
+        this._error = null;
+        if (before) this._scheduleDeals();
+        this._render();
+      },
+      { type: "todo/item/subscribe", entity_id: entity }
+    );
+    this._unsub.catch((err) => {
+      this._error = err?.message || String(err);
+      this._render();
+    });
+  }
+
+  _scheduleDeals() {
+    clearTimeout(this._rematch);
+    this._rematch = setTimeout(() => this._loadDeals(), REMATCH_DELAY_MS);
+  }
+
+  async _loadDeals() {
+    if (!this._hass) return;
+    try {
+      this._data = await this._hass.callWS({ type: "bonusscanner/deals" });
+      this._dealsError = null;
+    } catch (err) {
+      this._dealsError = err?.message || String(err);
+    }
+    this._render();
+  }
+
+  _entry() {
+    const entries = this._data?.entries || [];
+    return entries.find((e) => e.todo_entities.includes(this._config.entity)) || entries[0];
+  }
+
+  _tracked() {
+    return (this._data?.entries || []).some((e) => e.todo_entities.includes(this._config.entity));
+  }
+
+  // Treffers per itemnaam, beste eerst.
+  _hitsByItem() {
+    const map = new Map();
+    for (const entry of this._data?.entries || []) {
+      for (const hit of entry.list_hits) {
+        if (hit.todo_entity !== this._config.entity) continue;
+        if (!map.has(hit.item)) map.set(hit.item, []);
+        map.get(hit.item).push(hit);
+      }
+    }
+    for (const hits of map.values()) hits.sort(bestFirst);
+    return map;
+  }
+
+  // ---------- acties ----------
+  async _call(service, data) {
+    try {
+      await this._hass.callService("todo", service, data, { entity_id: this._config.entity });
+    } catch (err) {
+      this._flash(err?.message || String(err));
+    }
+  }
+
+  _add(text) {
+    const item = text.trim();
+    if (item) this._call("add_item", { item });
+  }
+
+  _rename(uid, text, old) {
+    const rename = text.trim();
+    if (rename && rename !== old) this._call("update_item", { item: uid, rename });
+  }
+
+  _toggle(uid, done) {
+    this._call("update_item", { item: uid, status: done ? "completed" : "needs_action" });
+  }
+
+  _remove(uid) {
+    this._call("remove_item", { item: uid });
+  }
+
+  async _track() {
+    const entry = this._entry();
+    if (!entry) return;
+    try {
+      await this._hass.callWS({
+        type: "bonusscanner/set_options",
+        entry_id: entry.entry_id,
+        todo_entities: [...entry.todo_entities, this._config.entity],
+      });
+      await this._loadDeals();
+    } catch (err) {
+      this._flash(err?.message || String(err));
+    }
+  }
+
+  _flash(message) {
+    this._message = message;
+    this._render();
+    clearTimeout(this._msgTimer);
+    this._msgTimer = setTimeout(() => {
+      this._message = null;
+      this._render();
+    }, 4000);
+  }
+
+  // ---------- weergave ----------
+  _dealHtml(hit, icons, extra = "") {
+    const p = period(hit);
+    const was = hit.price_was && hit.price_was !== hit.price_now ? `<s>${esc(euro(hit.price_was))}</s>` : "";
+    return `<a class="deal" href="${esc(hit.url || "#")}" target="_blank" rel="noopener" title="${esc(hit.title)}">
+      ${logoHtml(hit.store, 26, icons)}
+      <span class="deal-text"><span class="deal-title">${esc(hit.title)}</span>
+        <span class="deal-sub">${hit.deal_text ? `<b>${esc(hit.deal_text)}</b> · ` : ""}<span class="${p.urgent ? "urgent" : p.upcoming ? "upcoming" : ""}">${esc(p.short)}</span></span></span>
+      <span class="deal-price">${esc(euro(hit.price_now))}${was}</span>${extra}
+    </a>`;
+  }
+
+  _itemHtml(item, hits, icons) {
+    const done = item.status === "completed";
+    const open = this._open.has(item.uid);
+    const best = hits[0];
+    const more = hits.length > 1
+      ? `<button class="more" data-uid="${esc(item.uid)}" title="${open ? "Minder" : "Alle aanbiedingen"}">${open ? "−" : `+${hits.length - 1}`}</button>`
+      : "";
+    const deals = !done && best
+      ? `<div class="deals">${this._dealHtml(best, icons, more)}${open ? hits.slice(1).map((h) => this._dealHtml(h, icons)).join("") : ""}</div>`
+      : "";
+    return `<li class="item ${done ? "done" : ""} ${best && !done ? "has-deal" : ""}" data-uid="${esc(item.uid)}">
+      <div class="line">
+        <input type="checkbox" class="check" ${done ? "checked" : ""} aria-label="Afvinken">
+        <div class="text">
+          <span class="summary" tabindex="0" title="Klik om aan te passen">${esc(item.summary)}</span>
+          ${item.description ? `<span class="desc">${esc(item.description)}</span>` : ""}
+        </div>
+        ${best && !done ? `<ha-icon class="tag" icon="mdi:tag" title="In de aanbieding"></ha-icon>` : ""}
+        <button class="del" title="Verwijderen"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>
+      ${deals}
+    </li>`;
+  }
+
+  _render() {
+    if (!this._config) return;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    // Niet opnieuw tekenen terwijl iemand een item aanpast of toevoegt.
+    const active = this.shadowRoot.activeElement;
+    if (active && active.matches?.("input.edit, input.new") && active.value) {
+      this._pending = true;
+      return;
+    }
+    const entity = this._config.entity;
+    const title = this._config.title ?? friendly(this._hass, entity);
+    const icons = this._data?.icons || {};
+    const items = this._items || [];
+    const open = items.filter((i) => i.status !== "completed");
+    const doneItems = items.filter((i) => i.status === "completed");
+    const byItem = this._hitsByItem();
+    const withDeal = open.filter((i) => byItem.get(i.summary)?.length).length;
+
+    let body;
+    if (this._error) body = `<div class="empty">Lijst niet bereikbaar: ${esc(this._error)}</div>`;
+    else if (!this._items) body = `<div class="empty">Laden…</div>`;
+    else if (!items.length) body = `<div class="empty">De lijst is leeg. Voeg hierboven iets toe.</div>`;
+    else {
+      body = `<ul class="items">${open.map((i) => this._itemHtml(i, byItem.get(i.summary) || [], icons)).join("")}</ul>`;
+      if (doneItems.length && this._config.show_completed) {
+        body += `<details class="completed" ${this._showDone ? "open" : ""}>
+          <summary><span>Afgevinkt (${doneItems.length})</span><button class="clear">Wis afgevinkt</button></summary>
+          <ul class="items">${doneItems.map((i) => this._itemHtml(i, [], icons)).join("")}</ul>
+        </details>`;
+      }
+    }
+
+    let hint = "";
+    if (this._dealsError) hint = `<div class="hint">BonusScanner niet bereikbaar: ${esc(this._dealsError)}</div>`;
+    else if (this._data && !this._tracked() && this._entry())
+      hint = `<div class="hint">BonusScanner zoekt nog niet in deze lijst. <button class="track">Zoek aanbiedingen</button></div>`;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        ${LOGO_CSS}
+        ha-card { overflow: hidden; }
+        .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; }
+        .head .mark { width: 28px; height: 28px; border-radius: 8px; background: #ff6f00; color: #fff; display: inline-flex; align-items: center; justify-content: center; --mdc-icon-size: 18px; }
+        .head .title { flex: 1; font-size: 16px; font-weight: 500; }
+        .head .count { font-size: 12px; color: var(--secondary-text-color); }
+        .add { display: flex; gap: 8px; padding: 0 16px 8px; }
+        .add input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--divider-color, #ddd); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+        .add input:focus, input.edit:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
+        .add button { border: 0; border-radius: 10px; padding: 0 12px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; display: inline-flex; align-items: center; --mdc-icon-size: 20px; }
+        ul.items { list-style: none; margin: 0; padding: 0 8px; }
+        .item { border-radius: 10px; padding: 4px 8px; }
+        .item.has-deal { background: rgba(var(--rgb-primary-color, 3,169,244), .05); margin: 2px 0; }
+        .line { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+        .check { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); cursor: pointer; flex: none; }
+        .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .summary { font-size: 14px; cursor: text; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .summary:hover { background: rgba(127, 127, 127, .1); }
+        .desc { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        input.edit { font: inherit; font-size: 14px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--divider-color, #ddd); background: var(--card-background-color, #fff); color: var(--primary-text-color); width: 100%; box-sizing: border-box; }
+        .done .summary { text-decoration: line-through; color: var(--secondary-text-color); }
+        .tag { color: var(--primary-color); --mdc-icon-size: 16px; flex: none; }
+        .del { border: 0; background: none; color: var(--secondary-text-color); cursor: pointer; padding: 4px; border-radius: 50%; display: inline-flex; --mdc-icon-size: 18px; opacity: .6; }
+        .del:hover { opacity: 1; background: rgba(127, 127, 127, .12); }
+        .deals { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 6px 28px; }
+        .deal { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #e0e0e0); color: inherit; text-decoration: none; }
+        .deal-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .deal-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .deal-sub { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .deal-sub b { color: var(--primary-color); font-weight: 500; }
+        .deal-price { display: flex; flex-direction: column; align-items: flex-end; font-weight: 600; font-size: 14px; }
+        .deal-price s { font-size: 11px; font-weight: 400; color: var(--secondary-text-color); }
+        .more { border: 0; border-radius: 12px; padding: 2px 8px; font: inherit; font-size: 12px; background: rgba(127, 127, 127, .14); color: var(--primary-text-color); cursor: pointer; }
+        .urgent { color: var(--error-color, #db4437); font-weight: 500; }
+        .upcoming { color: var(--info-color, #039be5); }
+        details.completed { margin: 4px 0 0; }
+        details.completed > summary { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; cursor: pointer; font-size: 13px; color: var(--secondary-text-color); list-style: none; }
+        details.completed > summary::-webkit-details-marker { display: none; }
+        .clear, .track { border: 0; background: none; color: var(--primary-color); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+        .clear:hover, .track:hover { background: rgba(var(--rgb-primary-color, 3,169,244), .1); }
+        .hint { margin: 4px 16px 8px; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: rgba(var(--rgb-warning-color, 255,166,0), .14); }
+        .empty { padding: 8px 16px 16px; color: var(--secondary-text-color); font-size: 14px; }
+        .msg { margin: 0 16px 10px; font-size: 13px; color: var(--error-color, #db4437); }
+        .foot { height: 8px; }
+      </style>
+      <ha-card>
+        <div class="head"><span class="mark"><ha-icon icon="mdi:cart-outline"></ha-icon></span><span class="title">${esc(title)}</span>${this._items ? `<span class="count">${withDeal ? `${withDeal} in de aanbieding · ` : ""}${open.length} te halen</span>` : ""}</div>
+        <form class="add"><input class="new" placeholder="Item toevoegen, bv. 2 pak koffie" enterkeyhint="done"><button type="submit" title="Toevoegen"><ha-icon icon="mdi:plus"></ha-icon></button></form>
+        ${hint}
+        ${this._message ? `<div class="msg">${esc(this._message)}</div>` : ""}
+        ${body}
+        <div class="foot"></div>
+      </ha-card>`;
+    this._pending = false;
+    this._wire();
+  }
+
+  _wire() {
+    const root = this.shadowRoot;
+    wireLogos(root);
+    root.querySelector("form.add").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const input = root.querySelector("input.new");
+      this._add(input.value);
+      input.value = "";
+      input.focus();
+    });
+    root.querySelector(".track")?.addEventListener("click", () => this._track());
+    const details = root.querySelector("details.completed");
+    details?.addEventListener("toggle", () => (this._showDone = details.open));
+    root.querySelector(".clear")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      this._call("remove_completed_items", {});
+    });
+    root.querySelectorAll(".more").forEach((b) =>
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const uid = b.dataset.uid;
+        if (this._open.has(uid)) this._open.delete(uid);
+        else this._open.add(uid);
+        this._render();
+      })
+    );
+    root.querySelectorAll("li.item").forEach((li) => {
+      const uid = li.dataset.uid;
+      const item = (this._items || []).find((i) => i.uid === uid);
+      if (!item) return;
+      li.querySelector(".check").addEventListener("change", (ev) => this._toggle(uid, ev.target.checked));
+      li.querySelector(".del").addEventListener("click", () => this._remove(uid));
+      const summary = li.querySelector(".summary");
+      const edit = () => {
+        const input = document.createElement("input");
+        input.className = "edit";
+        input.value = item.summary;
+        summary.replaceWith(input);
+        input.focus();
+        input.select();
+        let finished = false;
+        const finish = (save) => {
+          if (finished) return;
+          finished = true;
+          if (save) this._rename(uid, input.value, item.summary);
+          input.value = "";
+          this._render();
+        };
+        input.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") finish(true);
+          if (ev.key === "Escape") finish(false);
+        });
+        input.addEventListener("blur", () => finish(true));
+      };
+      summary.addEventListener("click", edit);
+      summary.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") edit();
+      });
+    });
+    // Een update die binnenkwam tijdens het typen alsnog tonen.
+    root.querySelector("input.new").addEventListener("blur", () => {
+      if (this._pending) setTimeout(() => this._render(), 0);
+    });
+  }
+}
+
+if (!customElements.get("bonusscanner-list-card")) {
+  customElements.define("bonusscanner-list-card", BonusscannerListCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "bonusscanner-list-card",
+    name: "BonusScanner boodschappenlijst",
+    description: "Je boodschappenlijst met per item de beste aanbieding. Toevoegen, aanpassen, afvinken en verwijderen.",
+    preview: true,
+    documentationURL: "https://github.com/AlexAX135/HA-BonusScanner",
+  });
+}
