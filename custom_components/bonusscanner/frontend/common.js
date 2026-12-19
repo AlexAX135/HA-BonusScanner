@@ -16,15 +16,15 @@ export const euro = (v) =>
   typeof v === "number" ? v.toLocaleString("nl-NL", { style: "currency", currency: "EUR" }) : "";
 
 // ---- Winkels en iconen ----
-// Volgorde per winkel: eigen SVG/PNG in /config/www/bonusscanner/ > phu:-icoon van
-// Custom Brand Icons > bsi:-icoon uit de eigen iconset > officieel icoon dat Home
-// Assistant van de site van de winkel heeft gehaald > gekleurde beginletters.
+// Volgorde per winkel: eigen SVG/PNG in /config/www/bonusscanner/ > bsi:-icoon uit
+// de eigen iconset > officieel icoon dat Home Assistant van de site van de winkel
+// heeft gehaald > gekleurde beginletters. fg/fg2: kleuren van het icoon op de tegel.
 
 export const STORES = {
   "albert heijn": { color: "#04ace6" },
   jumbo: { color: "#ffcc00", fg: "#000" },
-  lidl: { color: "#0050aa", phu: "phu:lidl" },
-  aldi: { color: "#2490d7", phu: "phu:aldi-nord" },
+  lidl: { color: "#0050aa", fg: "#fff000", fg2: "#e60a14" },
+  aldi: { color: "#00005f" },
   plus: { color: "#7fbb1d" },
   dirk: { color: "#d2001e" },
   hoogvliet: { color: "#50abf4" },
@@ -34,7 +34,7 @@ export const STORES = {
   etos: { color: "#1d1d6b" },
   kruidvat: { color: "#e30613" },
   action: { color: "#001489" },
-  "gall & gall": { color: "#ff641e", fg: "#242323" },
+  "gall & gall": { color: "#242323", fg2: "#ff641e" },
   makro: { color: "#fcec19", fg: "#012570" },
 };
 
@@ -48,24 +48,21 @@ export const initials = (name) =>
     .map((w) => w[0].toUpperCase())
     .join("");
 
-const hasPhu = () => Boolean(window.customIconsets?.phu || window.customIcons?.phu);
-
 export const bsiName = (name) => slugify(name).replace(/_/g, "-");
 
 export const logoHtml = (name, size = 32, icons = {}) => {
   const info = storeInfo(name);
   const slug = slugify(name);
   const bsi = BSI_ICONS[bsiName(name)] ? `bsi:${bsiName(name)}` : null;
-  const phu = info.phu && hasPhu() ? info.phu : bsi;
   const sources = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
-  if (!phu) {
+  if (!bsi) {
     // Vaste URL werkt ook als de iconenlijst van vóór de download is.
     sources.push(icons[slug] || `/api/bonusscanner/icon/${slug}`);
   }
-  const base = phu
-    ? `<ha-icon class="brand" icon="${esc(phu)}"></ha-icon>`
+  const base = bsi
+    ? `<ha-icon class="brand" icon="${esc(bsi)}"></ha-icon>`
     : `<span class="initials" style="font-size:${Math.max(9, Math.round(size * 0.34))}px">${esc(initials(name))}</span>`;
-  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--logo-fg:${info.fg || "#fff"};--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
+  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--logo-fg:${info.fg || "#fff"};${info.fg2 ? `--icon-secondary-color:${info.fg2};--icon-secondary-opactity:1;` : ""}--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
 };
 
 // Koppel de terugval-keten aan alle logo's in een root.

@@ -88,13 +88,13 @@ moeten beginnen staan in een apart blok *Binnenkort*. Verlopen aanbiedingen verd
 **Winkeliconen.** Per winkel zoekt het paneel in deze volgorde naar een icoon:
 1. je eigen bestand in `/config/www/bonusscanner/`: `<winkel>.svg` of `.png`, met de winkelnaam in
    kleine letters en `_` voor spaties en tekens, bv. `albert_heijn.svg`, `gall_gall.svg`;
-2. een `phu:`-icoon van [Custom Brand Icons](https://github.com/elax46/custom-brand-icons), als je die
-   hebt geïnstalleerd (nu voor Aldi en Lidl);
-3. het officiële icoon van de website van de winkel. Je eigen Home Assistant haalt dat één keer per week
-   op (bij voorkeur SVG, anders het grootste PNG-icoon) en bewaart het in `/config/bonusscanner/icons/`.
+2. het `bsi:`-icoon uit de meegeleverde iconset, in de huisstijl van de winkel (alle 15 winkels).
+   Je kunt deze iconen ook in je eigen kaarten gebruiken, bv. `icon: bsi:jumbo`; zie
+   [ICONS.md](custom_components/bonusscanner/frontend/ICONS.md);
+3. het officiële icoon van de website van de winkel. Je eigen Home Assistant haalt dat op
+   (bij voorkeur SVG, anders het grootste PNG-icoon) en bewaart het in `/config/bonusscanner/icons/`.
    SVG's met scripts worden geweigerd;
-4. de meegeleverde SVG van [Simple Icons](https://simpleicons.org) (CC0) voor Albert Heijn, Aldi en Lidl;
-5. een gekleurd blokje met de beginletters.
+4. een gekleurd blokje met de beginletters.
 
 De merken en logo's zijn eigendom van de betreffende winkels en worden alleen gebruikt om de winkel
 aan te duiden.

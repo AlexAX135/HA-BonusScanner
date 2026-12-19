@@ -1,13 +1,14 @@
 # BonusScanner Icons (`bsi:`)
 
 Eenkleurige winkelpictogrammen (24×24) voor Home Assistant. De integratie laadt de set automatisch;
-gebruik ze in elke kaart, bijvoorbeeld `icon: bsi:albert-heijn`.
+gebruik ze in elke kaart, bijvoorbeeld `icon: bsi:albert-heijn`. Lidl en Gall & Gall hebben
+een tweede kleur; stel die in met `--icon-secondary-color` (anders 50% van de iconkleur).
 
 | Icoon | Bron | Licentie van de tekening |
 |---|---|---|
 | `bsi:albert-heijn` | Simple Icons `albertheijn` | CC0 1.0 |
-| `bsi:aldi` | Simple Icons `aldinord` | CC0 1.0 |
-| `bsi:lidl` | Simple Icons `lidl` | CC0 1.0 |
+| `bsi:aldi` | [Custom Brand Icons](https://github.com/elax46/custom-brand-icons) `aldi-nord` | MIT |
+| `bsi:lidl` | eigen tekening naar het Lidl-logo (letters uit DejaVu Sans), tweekleurig | MIT |
 | `bsi:kruidvat` | Wikimedia Commons, *File:Kruidvat logo.svg* (symbool, overgetrokken) | zie bronpagina |
 | `bsi:vomar` | Wikimedia Commons, *File:Logo Vomar.svg* (woordmerk, overgetrokken) | zie bronpagina |
 | `bsi:dirk` | Wikimedia Commons, *File:Logo of Dirk.svg* (overgetrokken) | zie bronpagina |
@@ -18,7 +19,7 @@ gebruik ze in elke kaart, bijvoorbeeld `icon: bsi:albert-heijn`.
 | `bsi:spar` | Wikimedia Commons, *Spar-logo.svg* (boomsymbool, overgetrokken) | zie bronpagina |
 | `bsi:etos` | Wikimedia Commons, *File:Etos logo.svg* (overgetrokken) | zie bronpagina |
 | `bsi:action` | Wikimedia Commons, *File:Action Nederland Logo 2020.svg* (woordmerk, overgetrokken) | zie bronpagina |
-| `bsi:gall-gall` | Wikimedia Commons, *File:Gall logo.svg* (overgetrokken) | zie bronpagina |
+| `bsi:gall-gall` | Wikimedia Commons, *File:Gall logo.svg* (letters overgetrokken, & als tweede kleur) | zie bronpagina |
 | `bsi:makro` | Wikimedia Commons, *File:Makro Europe logo.svg* (overgetrokken) | zie bronpagina |
 
 **Merkrecht.** De merken en logo's zijn eigendom van de betreffende winkels. Ze worden hier alleen
