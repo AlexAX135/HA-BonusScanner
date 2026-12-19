@@ -4,6 +4,15 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.4]
+
+### Verbeterd
+- Een soortnaam zonder merk op je lijst, zoals *Radler*, vindt nu ook merkacties waar hij onder kan
+  vallen, bijvoorbeeld *Alle 0.0 Grolsch, Amstel, Bavaria en Warsteiner – 2e gratis*. Zo'n actie staat
+  er altijd bij als *Valt dit eronder?* en BonusScanner onthoudt je keuze.
+- Boodschappenkaart: bij gelijke korting staat de actie met de laagste prijs bovenaan, en een specifieke
+  actie gaat voor een algemene.
+
 ## [0.11.3]
 
 ### Nieuw

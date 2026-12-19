@@ -151,3 +151,23 @@ def test_second_free_beats_25_percent():
     hits = match_deals(parse_source(payload, TODAY), keyword_terms(["amstel"]), [], "deze")
     assert [h["store"] for h in hits] == ["Albert Heijn", "PLUS"]
     assert hits[0]["effective_pct"] == 50
+
+
+def test_radler_matches_brand_deals():
+    """Een soortnaam zonder merk ("radler") kan onder een merkactie vallen."""
+    from custom_components.bonusscanner.matching import list_terms, match_deals, parse_source
+
+    def deal(title, **extra):
+        return {"store": "Albert Heijn", "title": title, "category": "Bier, wijn & sterk", "week": "deze", **extra}
+
+    payload = {
+        "deals": [
+            deal("Alle 0.0 Grolsch, Amstel, Bavaria en Warsteiner*", deal_text="2e gratis"),
+            deal("Grolsch, Amstel, Warsteiner en Alfa Pils", deal_text="25% korting"),  # pils is geen radler
+            deal("Amstel cola", category="Frisdrank"),
+        ]
+    }
+    src = parse_source(payload, date(2026, 12, 19))
+    hits = match_deals(src, list_terms({"todo.x": ["Radler"]}), [], "deze", {})
+    assert [h["title"] for h in hits] == ["Alle 0.0 Grolsch, Amstel, Bavaria en Warsteiner*"]
+    assert hits[0]["general"] is True  # altijd als "Valt dit eronder?"

@@ -30,6 +30,7 @@ DEAL_FIELDS = (
     "unit_price",
     "unit",
     "tags",
+    "category",
 )
 
 _WORD_SPLIT = re.compile(r"[^0-9a-z]+")
@@ -160,6 +161,38 @@ GENERIC_WORDS = frozenset(
         "alcoholvrije", "radler", "shandy", "tripel", "dubbel", "gesneden", "italiaanse", "chinese", "zoet", "large", "doos", "speciaal",
     }
 )
+
+
+# Soortnamen zonder merk op je lijst ("radler"): welke merken maken dat, in welke
+# categorie, en welke soortwoorden in de titel betekenen dat het iets anders is.
+# Een merkactie ("Alle 0.0 Grolsch, Amstel ...") kan er dan onder vallen; die staat
+# altijd als "Valt dit eronder?" en leert van je keuze.
+PRODUCT_BRANDS: dict[str, dict[str, Any]] = {
+    "radler": {
+        "category": "bier",
+        "brands": frozenset(
+            {"amstel", "grolsch", "bavaria", "heineken", "brand", "jupiler", "warsteiner", "hertog", "gulpener", "palm", "swinckels"}
+        ),
+        "other": frozenset(
+            {
+                "pils", "pilsener", "pilsner", "speciaal", "speciaalbier", "speciaalbieren", "tripel", "dubbel",
+                "bok", "herfstbok", "bokbier", "weizen", "ipa", "wit", "witbier", "krat", "kratten", "fles",
+            }
+        ),
+    },
+}
+
+
+def related_match(term_words: list[str], deal: dict[str, Any]) -> bool:
+    """Soortnaam zonder merk die onder een merkactie kan vallen (zie PRODUCT_BRANDS)."""
+    deal_words = set(deal.get("_words") or [])
+    for word in term_words:
+        rule = PRODUCT_BRANDS.get(word)
+        if rule is None or not normalize(deal.get("category")).startswith(rule["category"]):
+            continue
+        if deal_words & rule["brands"] and not deal_words & rule["other"]:
+            return True
+    return False
 
 
 def general_brands(title: Any) -> list[list[str]] | None:
@@ -341,7 +374,7 @@ def match_deals(
             continue
         if week != WEEK_BOTH and deal.get("week") and deal.get("week") != week:
             continue
-        found: tuple[Term, bool | None] | None = None
+        found: tuple[Term, bool | None, bool] | None = None
         for term, term_words, norm in prepared:
             verdict = feedback.get(norm, {}).get(deal["_key"])
             if verdict is False:
@@ -349,11 +382,14 @@ def match_deals(
             if term_matches(term_words, deal["_words"]) or (
                 deal.get("general") and brand_matches(deal["_brands"], term_words)
             ):
-                found = (term, verdict)
+                found = (term, verdict, False)
+                break
+            if related_match(term_words, deal):
+                found = (term, verdict, True)
                 break
         if found is None:
             continue
-        term, verdict = found
+        term, verdict, related = found
         dedupe_key = (store, deal["_key"], str(deal.get("week") or ""))
         if dedupe_key in seen:
             continue
@@ -364,7 +400,7 @@ def match_deals(
         hit["match"] = term.text
         hit["source"] = term.source
         # Algemene actie die nog niet bevestigd is: "valt mogelijk onder".
-        hit["general"] = bool(deal.get("general")) and verdict is not True
+        hit["general"] = (bool(deal.get("general")) or related) and verdict is not True
         hit["confirmed"] = verdict is True
         if term.source == SOURCE_LIST:
             hit["todo_entity"] = term.todo_entity
