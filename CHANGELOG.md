@@ -4,6 +4,13 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.1]
+
+### Verbeterd
+- De vier tegels bovenaan het paneel zijn klikbaar: *vaste zoektermen* en *op je lijst* openen hun tab,
+  *verloopt binnenkort* toont wat vandaag of morgen afloopt en *hoogste korting* toont alle
+  aanbiedingen met de hoogste korting eerst.
+
 ## [0.11.0]
 
 ### Nieuw

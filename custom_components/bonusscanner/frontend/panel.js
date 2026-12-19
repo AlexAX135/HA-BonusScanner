@@ -219,6 +219,18 @@ class BonusscannerPanel extends HTMLElement {
   }
 
   _hits(entry) {
+    if (this._view === "deals" && this._filter) {
+      // Vanuit de tegels: zoektermen en lijst samen, zonder dubbele.
+      const seen = new Set();
+      let hits = [...entry.keyword_hits, ...entry.list_hits].filter((h) => {
+        const key = `${h.store}|${h.title}|${h.week}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      if (this._filter === "urgent") hits = hits.filter((h) => period(h).urgent);
+      return hits.sort((a, b) => discount(b) - discount(a));
+    }
     return this._view === "list" ? entry.list_hits : entry.keyword_hits;
   }
 
@@ -234,13 +246,14 @@ class BonusscannerPanel extends HTMLElement {
     const all = [...entry.keyword_hits, ...entry.list_hits];
     const urgent = all.filter((h) => period(h).urgent).length;
     const best = all.reduce((m, h) => Math.max(m, discount(h)), 0);
-    const tile = (icon, value, label, cls = "") =>
-      `<div class="stat ${cls}"><ha-icon icon="${icon}"></ha-icon><div><div class="stat-value">${esc(value)}</div><div class="stat-label">${esc(label)}</div></div></div>`;
+    const current = this._view === "deals" && this._filter ? this._filter : this._view;
+    const tile = (go, icon, value, label, title, cls = "") =>
+      `<button class="stat ${cls} ${current === go ? "active" : ""}" data-go="${go}" title="${esc(title)}"><ha-icon icon="${icon}"></ha-icon><div><div class="stat-value">${esc(value)}</div><div class="stat-label">${esc(label)}</div></div></button>`;
     return `<div class="stats">
-      ${tile("mdi:magnify", entry.keyword_hits.length, "vaste zoektermen")}
-      ${tile("mdi:cart-outline", entry.list_hits.length, "op je lijst")}
-      ${tile("mdi:timer-sand", urgent, "verloopt binnenkort", urgent ? "warn" : "")}
-      ${tile("mdi:percent-outline", best ? `${best}%` : "–", "hoogste korting")}
+      ${tile("deals", "mdi:magnify", entry.keyword_hits.length, "vaste zoektermen", "Toon de aanbiedingen voor je vaste zoektermen")}
+      ${tile("list", "mdi:cart-outline", entry.list_hits.length, "op je lijst", "Toon de aanbiedingen voor je boodschappenlijst")}
+      ${tile("urgent", "mdi:timer-sand", urgent, "verloopt binnenkort", "Toon wat vandaag of morgen afloopt", urgent ? "warn" : "")}
+      ${tile("best", "mdi:percent-outline", best ? `${best}%` : "–", "hoogste korting", "Toon alle aanbiedingen, hoogste korting eerst")}
     </div>`;
   }
 
@@ -257,7 +270,7 @@ class BonusscannerPanel extends HTMLElement {
     const action =
       hit.source === "list"
         ? `<span class="on-list"><ha-icon icon="mdi:check"></ha-icon>${esc(friendly(this._hass, hit.todo_entity))}</span>`
-        : `<button class="add" data-idx="${idx}" ${added ? "disabled" : ""}><ha-icon icon="${added ? "mdi:check" : "mdi:playlist-plus"}"></ha-icon>Op lijst</button>`;
+        : `<button class="add deal-add" data-ref="${this._ref(hit)}" ${added ? "disabled" : ""}><ha-icon icon="${added ? "mdi:check" : "mdi:playlist-plus"}"></ha-icon>Op lijst</button>`;
     return `<article class="deal">
       <header>${logoHtml(hit.store, 28, icons)}<span class="deal-store">${esc(hit.store)}</span><span class="pill ${p.urgent ? "urgent" : ""} ${p.upcoming ? "upcoming" : ""}" title="${esc(p.label)}">${esc(p.short)}</span></header>
       <div class="deal-title">${title}</div>
@@ -307,13 +320,15 @@ class BonusscannerPanel extends HTMLElement {
     const hits = this._visible(entry);
 
     let intro;
-    if (this._view === "deals") intro = this._termsEditor(entry, true);
+    if (this._view === "deals" && this._filter)
+      intro = `<div class="filter-banner"><ha-icon icon="${this._filter === "urgent" ? "mdi:timer-sand" : "mdi:percent-outline"}"></ha-icon><span>${this._filter === "urgent" ? "Verloopt binnenkort: wat vandaag of morgen afloopt, van je zoektermen en je lijst." : "Alle aanbiedingen van je zoektermen en je lijst, hoogste korting eerst."}</span><button class="link clear-filter">Alles tonen</button></div>`;
+    else if (this._view === "deals") intro = this._termsEditor(entry, true);
     else if (!entry.todo_entities.length)
       return `<div class="empty-state"><ha-icon icon="mdi:format-list-checks"></ha-icon><p>Kies eerst welke boodschappenlijsten BonusScanner mag doorzoeken.</p><button class="primary go-settings">Naar instellingen</button></div>`;
     else intro = `<div class="terms compact">${entry.todo_entities.map((id) => `<span class="term static"><ha-icon icon="mdi:format-list-checks"></ha-icon>${esc(friendly(this._hass, id))}</span>`).join("")}</div>`;
 
     let body;
-    if (this._view === "deals" && !entry.keywords.length) {
+    if (this._view === "deals" && !this._filter && !entry.keywords.length) {
       body = `<div class="empty-state"><ha-icon icon="mdi:tag-search-outline"></ha-icon><p>Voeg hierboven je eerste zoekterm toe, bijvoorbeeld <b>koffie</b> of <b>pepsi max</b>.</p></div>`;
     } else if (!hits.length) {
       body = `<div class="empty-state"><ha-icon icon="mdi:tag-off-outline"></ha-icon><p>Geen aanbiedingen gevonden${this._store ? ` bij ${esc(this._store)}` : ""}${this._query ? ` voor “${esc(this._query)}”` : ""}.</p></div>`;
@@ -688,7 +703,12 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         .badge { font-size: 12px; min-width: 20px; padding: 0 6px; border-radius: 10px; background: rgba(127,127,127,.18); }
         .tab.active .badge { background: rgba(255,255,255,.25); }
         .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-        .stat { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--divider-color); }
+        .stat { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--divider-color); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+        .stat:hover { border-color: var(--primary-color); }
+        .stat:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .stat.active { border-color: var(--primary-color); box-shadow: 0 0 0 1px var(--primary-color) inset; }
+        .filter-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 12px; border-radius: 10px; background: rgba(var(--rgb-primary-color, 3,169,244), .1); font-size: 14px; }
+        .filter-banner span { flex: 1; }
         .stat ha-icon { --mdc-icon-size: 22px; flex: none; width: 40px; height: 40px; border-radius: 50%; align-items: center; justify-content: center; background: rgba(var(--rgb-primary-color, 3,169,244), .12); color: var(--primary-color); }
         .stat.warn ha-icon { background: rgba(var(--rgb-error-color, 219,68,55), .12); color: var(--error-color, #db4437); }
         .stat-value { font-size: 22px; font-weight: 500; line-height: 1.1; }
@@ -899,7 +919,7 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
       this._entryId = ev.target.value;
       this._render();
     });
-    $$(".tab").forEach((b) => b.addEventListener("click", () => { this._view = b.dataset.view; this._store = ""; this._render(); }));
+    $$(".tab").forEach((b) => b.addEventListener("click", () => { this._view = b.dataset.view; this._filter = null; this._store = ""; this._render(); }));
     $$(".go-settings").forEach((b) => b.addEventListener("click", () => { this._view = "settings"; this._render(); }));
 
     const search = root.querySelector(".search");
@@ -912,12 +932,23 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
     }
     root.querySelector(".target-select")?.addEventListener("change", (ev) => { this._target = ev.target.value; });
     $$(".chip[data-store]").forEach((b) => b.addEventListener("click", () => { this._store = b.dataset.store; this._render(); }));
-    $$(".add").forEach((b) =>
+    $$(".deal-add").forEach((b) =>
       b.addEventListener("click", () => {
-        const hit = entry?.keyword_hits[Number(b.dataset.idx)];
+        const hit = this._refs[Number(b.dataset.ref)];
         if (hit) this._add(hit, entry);
       })
     );
+    $$(".stat[data-go]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const go = b.dataset.go;
+        this._filter = go === "urgent" || go === "best" ? go : null;
+        this._view = this._filter ? "deals" : go;
+        this._store = "";
+        this._render();
+        root.querySelector(".tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      })
+    );
+    root.querySelector(".clear-filter")?.addEventListener("click", () => { this._filter = null; this._render(); });
 
     if (!entry) return;
     const ref = (el) => this._refs[Number(el.dataset.ref)];
