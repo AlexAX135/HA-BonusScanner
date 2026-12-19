@@ -4,6 +4,18 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.3]
+
+### Nieuw
+- Bonnetje scannen vinkt ook af: staat een product van de bon nog open op je boodschappenlijst, dan
+  stelt BonusScanner voor het af te vinken. Na *Bevestigen* wordt het op de lijst als gehaald gemarkeerd,
+  en had het een actie, dan telt die meteen mee in de bespaarteller met het bedrag van de bon.
+
+### Verbeterd
+- De AI Task-keuze staat standaard op *Standaard van Home Assistant*: BonusScanner volgt de AI Task
+  uit *Instellingen → Systeem → AI Task*, ook als je die later wijzigt, en wijkt alleen af als je zelf
+  een andere kiest.
+
 ## [0.11.2]
 
 ### Opgelost

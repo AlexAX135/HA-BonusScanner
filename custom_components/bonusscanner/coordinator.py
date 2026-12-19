@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 import aiohttp
+import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL
@@ -216,6 +217,26 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
                 {"uid": str(i.get("uid", "")), "summary": i.get("summary", "")} for i in items
             ]
         return result
+
+    async def async_list_items(self) -> dict[str, list[dict[str, str]]]:
+        """Openstaande items op de gekoppelde lijsten."""
+        return await self._async_list_items()
+
+    async def async_complete_item(self, todo_entity: str, uid: str) -> bool:
+        """Vink een item op een to-do-lijst af (bijv. omdat het op de bon staat)."""
+        if self.hass.states.get(todo_entity) is None:
+            return False
+        try:
+            await self.hass.services.async_call(
+                "todo",
+                "update_item",
+                {"entity_id": todo_entity, "item": uid, "status": "completed"},
+                blocking=True,
+            )
+        except (HomeAssistantError, vol.Invalid) as err:
+            _LOGGER.debug("Kan %s op %s niet afvinken: %s", uid, todo_entity, err)
+            return False
+        return True
 
     async def _async_build(self, source: Source) -> BonusscannerData:
         options = self.config_entry.options

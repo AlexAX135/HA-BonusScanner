@@ -31,6 +31,7 @@ from .receipt_scanner import (
     CONF_RECEIPTS,
     ai_task_entities,
     async_delete_receipt,
+    preferred_ai_task,
     resolve_ai_task,
     receipt_payload,
 )
@@ -97,6 +98,7 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "prices": coordinator.storage.prices,
         "receipts": receipt_payload(coordinator),
         "receipt_settings": {"ai_task_entity": None, **(options.get(CONF_RECEIPTS) or {})},
+        "ai_task_default": preferred_ai_task(coordinator.hass),
         "ai_task_used": resolve_ai_task(
             coordinator.hass, (options.get(CONF_RECEIPTS) or {}).get("ai_task_entity")
         ),
@@ -343,6 +345,8 @@ async def ws_saving(
                     vol.Optional("todo_entity"): vol.Any(None, str),
                     vol.Optional("uid"): vol.Any(None, str),
                     vol.Optional("extra", default=False): bool,
+                    # item staat nog open op de lijst: afvinken
+                    vol.Optional("open", default=False): bool,
                 }
             )
         ],
@@ -362,17 +366,25 @@ async def ws_receipt_confirm(
         connection.send_error(msg["id"], "not_found", "Bon niet gevonden")
         return
     today = dt_util.now().date()
-    applied = 0
+    applied = checked = 0
     for link in msg["links"]:
         if not 0 <= link["line"] < len(receipt["lines"]):
             continue
         line = receipt["lines"][link["line"]]
+        extra = link["extra"]
         if link.get("uid"):
-            record = coordinator._find_saving(link.get("todo_entity"), link["uid"])  # noqa: SLF001
+            todo_entity, uid = link.get("todo_entity"), link["uid"]
+            record = coordinator._find_saving(todo_entity, uid)  # noqa: SLF001
+            if record is None and link["open"] and todo_entity:
+                if await coordinator.async_complete_item(todo_entity, uid):
+                    checked += 1
+                    # Had het item een actie? Dan meteen als besparing tellen.
+                    record = coordinator.record_saving(todo_entity, uid)
+                    extra = record is None
             if record is not None:
                 apply_line(record, line, receipt["id"])
                 applied += 1
-        elif link["extra"] and line.get("discount"):
+        if extra and line.get("discount"):
             uid = f"bon:{receipt['id']}:{link['line']}"
             if not any(r.get("uid") == uid for r in storage.savings):
                 storage.savings.append(extra_record(line, receipt, link["line"], today))
@@ -383,6 +395,7 @@ async def ws_receipt_confirm(
     coordinator.async_update_listeners()
     result = await _result(hass)
     result["applied"] = applied
+    result["checked"] = checked
     connection.send_result(msg["id"], result)
 
 

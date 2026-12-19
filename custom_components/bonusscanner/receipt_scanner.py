@@ -17,7 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .receipts import INSTRUCTIONS, candidates, parse_ai_result, propose, prune_receipts
+from .receipts import INSTRUCTIONS, candidates, open_records, parse_ai_result, propose, prune_receipts
 
 if TYPE_CHECKING:
     from .coordinator import BonusscannerCoordinator
@@ -48,7 +48,7 @@ def ai_task_entities(hass: HomeAssistant) -> list[str]:
     )
 
 
-def _preferred_entity(hass: HomeAssistant) -> str | None:
+def preferred_ai_task(hass: HomeAssistant) -> str | None:
     """De AI Task die bij Instellingen → Systeem → AI Task is gekozen."""
     try:
         from homeassistant.components.ai_task.const import DATA_PREFERENCES  # noqa: PLC0415
@@ -61,7 +61,7 @@ def _preferred_entity(hass: HomeAssistant) -> str | None:
 def resolve_ai_task(hass: HomeAssistant, configured: str | None) -> str | None:
     """Gekozen entiteit, anders die van Home Assistant, anders de eerste die foto's leest."""
     capable = ai_task_entities(hass)
-    for candidate in (configured, _preferred_entity(hass)):
+    for candidate in (configured, preferred_ai_task(hass)):
         if candidate and candidate in capable:
             return candidate
     return capable[0] if capable else None
@@ -127,7 +127,10 @@ async def async_scan_receipt(
         "status": "pending",
         **parsed,
     }
-    receipt["proposal"] = propose(receipt, candidates(coordinator.storage.savings, parsed["date"], today))
+    # Nog open items op je lijsten: die kun je met de bon meteen afvinken.
+    opened = open_records(await coordinator.async_list_items())
+    receipt["open_items"] = [{k: r[k] for k in ("todo_entity", "uid", "item")} for r in opened]
+    receipt["proposal"] = propose(receipt, candidates(coordinator.storage.savings, parsed["date"], today) + opened)
     storage = coordinator.storage
     storage.receipts.append(receipt)
     old = prune_receipts(storage.receipts, today)
@@ -160,7 +163,7 @@ def receipt_payload(coordinator: BonusscannerCoordinator) -> list[dict[str, Any]
             item["candidates"] = [
                 {k: r.get(k) for k in ("uid", "todo_entity", "item", "store", "date", "amount", "estimate", "deal_text")}
                 for r in candidates(coordinator.storage.savings, receipt.get("date"), today)
-            ]
+            ] + [{**r, "open": True} for r in receipt.get("open_items") or []]
         out.append(item)
     return out
 

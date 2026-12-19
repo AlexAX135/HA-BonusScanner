@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
 
 from custom_components.bonusscanner.const import CONF_KEYWORDS, CONF_STORES, CONF_TODO_ENTITIES, CONF_WEEK, DEFAULT_URL, DOMAIN
-from custom_components.bonusscanner.receipts import candidates, line_score, parse_ai_result, propose
+from custom_components.bonusscanner.receipts import candidates, line_score, open_records, parse_ai_result, propose
 
 AI_TEXT = """Hier is de bon:
 ```json
@@ -66,6 +66,14 @@ def test_matching_lines_to_items():
     assert proposal[1]["extra"] is False  # geen korting
 
 
+def test_open_items_are_proposed():
+    receipt = parse_ai_result(AI_TEXT)
+    opened = open_records({"todo.ah": [{"uid": "9", "summary": "halfvolle melk"}, {"uid": "8", "summary": "2x Amstel Radler"}]})
+    proposal = propose(receipt, [_record("1", "2x Amstel Radler")] + opened)
+    assert proposal[0]["match"]["uid"] == "1" and proposal[0]["match"]["open"] is False  # afgevinkt gaat voor
+    assert proposal[1]["match"] == {"todo_entity": "todo.ah", "uid": "9", "score": 0.5, "open": True}
+
+
 @pytest.fixture(autouse=True)
 def no_icon_downloads():
     with patch("custom_components.bonusscanner.icons.IconManager.async_update"):
@@ -89,6 +97,9 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
     coordinator.storage.savings.append(
         {**_record("1", "2x Amstel Radler", "Alle Grolsch, Amstel"), "amount": 1.2, "estimate": True}
     )
+    hass.states.async_set("todo.ah", "1")
+    update_calls = async_mock_service(hass, "todo", "update_item")
+    coordinator.async_list_items = AsyncMock(return_value={"todo.ah": [{"uid": "9", "summary": "halfvolle melk"}]})
     client = await hass_client()
 
     # Zonder AI Task: duidelijke fout.
@@ -114,6 +125,8 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
     assert receipt["proposal"][0]["match"]["uid"] == "1"
     assert receipt["proposal"][2]["extra"] is True
     assert body["receipts"][0]["candidates"][0]["uid"] == "1"
+    assert receipt["proposal"][1]["match"]["open"] is True
+    assert body["receipts"][0]["candidates"][-1] == {"todo_entity": "todo.ah", "uid": "9", "item": "halfvolle melk", "open": True}
 
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id(
@@ -121,12 +134,18 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
             "type": f"{DOMAIN}/receipt_confirm",
             "entry_id": entry.entry_id,
             "receipt_id": receipt["id"],
-            "links": [{"line": 0, "todo_entity": "todo.ah", "uid": "1"}, {"line": 2, "extra": True}],
+            "links": [
+                {"line": 0, "todo_entity": "todo.ah", "uid": "1"},
+                {"line": 1, "todo_entity": "todo.ah", "uid": "9", "open": True},
+                {"line": 2, "extra": True},
+            ],
         }
     )
     msg = await ws.receive_json()
     assert msg["success"], msg
     assert msg["result"]["applied"] == 2
+    assert msg["result"]["checked"] == 1
+    assert update_calls[0].data == {"entity_id": "todo.ah", "item": "9", "status": "completed"}
     savings = msg["result"]["entries"][0]["savings"]
     assert savings["month"]["exact"] == 12.99 and savings["month"]["estimated"] == 0
     record = coordinator.storage.savings[0]

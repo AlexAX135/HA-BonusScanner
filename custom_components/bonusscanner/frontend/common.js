@@ -252,7 +252,8 @@ export const uploadReceipt = async (hass, file, entryId) => {
 
 export const scanSummary = (receipt) => {
   const lines = receipt.lines.length;
-  const linked = receipt.proposal.filter((p) => p.match).length;
+  const linked = receipt.proposal.filter((p) => p.match && !p.match.open).length;
+  const ticks = receipt.proposal.filter((p) => p.match?.open).length;
   const extra = receipt.proposal.filter((p) => p.extra).length;
-  return `Bon gelezen: ${lines} ${lines === 1 ? "regel" : "regels"}, ${linked} gekoppeld aan je lijst${extra ? `, ${extra} met korting buiten je lijst` : ""}.`;
+  return `Bon gelezen: ${lines} ${lines === 1 ? "regel" : "regels"}, ${linked} gekoppeld aan je lijst${ticks ? `, ${ticks} nog af te vinken` : ""}${extra ? `, ${extra} met korting buiten je lijst` : ""}. Bevestig in het paneel.`;
 };

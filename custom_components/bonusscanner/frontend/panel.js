@@ -193,18 +193,31 @@ class BonusscannerPanel extends HTMLElement {
   }
 
   _receiptReview(entry, r) {
-    const cands = r.candidates || [];
+    const cands = (r.candidates || []).filter((c) => !c.open);
+    const opens = (r.candidates || []).filter((c) => c.open);
     const discounts = r.lines.reduce((sum, l) => sum + (l.discount || 0), 0);
     const rows = r.lines
       .map((line, i) => {
         const prop = r.proposal?.[i] || {};
-        const chosen = prop.match ? `${prop.match.todo_entity || ""}|${prop.match.uid}` : prop.extra ? "__extra" : "";
+        const chosen = prop.match ? `${prop.match.open ? "open" : "done"}|${prop.match.todo_entity || ""}|${prop.match.uid}` : prop.extra ? "__extra" : "";
         const opts = [
           `<option value="">Niet meetellen</option>`,
-          ...cands.map((c) => {
-            const v = `${c.todo_entity || ""}|${c.uid}`;
-            return `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>${esc(c.item)} · ${esc(c.store || "")} · ${esc(String(c.date).slice(8, 10))}-${esc(String(c.date).slice(5, 7))}${c.amount != null ? ` (${c.estimate ? "≈ " : ""}${esc(money(c.amount))})` : ""}</option>`;
-          }),
+          cands.length
+            ? `<optgroup label="Al afgevinkt">${cands
+                .map((c) => {
+                  const v = `done|${c.todo_entity || ""}|${c.uid}`;
+                  return `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>${esc(c.item)} · ${esc(c.store || "")} · ${esc(String(c.date).slice(8, 10))}-${esc(String(c.date).slice(5, 7))}${c.amount != null ? ` (${c.estimate ? "≈ " : ""}${esc(money(c.amount))})` : ""}</option>`;
+                })
+                .join("")}</optgroup>`
+            : "",
+          opens.length
+            ? `<optgroup label="Nog op je lijst: wordt afgevinkt">${opens
+                .map((c) => {
+                  const v = `open|${c.todo_entity || ""}|${c.uid}`;
+                  return `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>✓ ${esc(c.item)} · ${esc(friendly(this._hass, c.todo_entity))}</option>`;
+                })
+                .join("")}</optgroup>`
+            : "",
           line.discount ? `<option value="__extra" ${chosen === "__extra" ? "selected" : ""}>Korting buiten je lijst meetellen</option>` : "",
         ].join("");
         return `<tr class="${line.discount ? "has-disc" : ""}"><td><b>${esc(line.text)}</b><div class="muted-inline">${esc(line.qty)} × ${line.price != null ? esc(money(line.price / (line.qty || 1))) : "?"}</div></td>
@@ -215,7 +228,7 @@ class BonusscannerPanel extends HTMLElement {
     const gap = r.total_discount && r.total_discount - discounts > 0.01 ? r.total_discount - discounts : 0;
     return `<section class="card receipt" data-id="${esc(r.id)}">
       <h3><ha-icon icon="mdi:receipt-text-check-outline"></ha-icon>Bon controleren${r.store ? `: ${esc(r.store)}` : ""}${r.date ? ` · ${esc(r.date.slice(8, 10))}-${esc(r.date.slice(5, 7))}` : ""}</h3>
-      <p class="muted">Kies per regel bij welk afgevinkt item hij hoort. Na bevestigen tellen de bedragen van de bon als exact en vervangen ze de schattingen.${discounts ? ` Totaal korting op de regels: <b>${esc(money(discounts))}</b>.` : ""}</p>
+      <p class="muted">Kies per regel bij welk item hij hoort. Items die nog op je lijst staan worden bij bevestigen afgevinkt. Na bevestigen tellen de bedragen van de bon als exact en vervangen ze de schattingen.${discounts ? ` Totaal korting op de regels: <b>${esc(money(discounts))}</b>.` : ""}</p>
       ${gap ? `<p class="hint"><ha-icon icon="mdi:information-outline"></ha-icon>Op de bon staat ${esc(money(r.total_discount))} korting in totaal; ${esc(money(gap))} daarvan hoort niet bij een regel en telt niet mee.</p>` : ""}
       <table class="rc-table">${rows}</table>
       <div class="form-buttons"><button class="btn rc-confirm" data-id="${esc(r.id)}"><ha-icon icon="mdi:check"></ha-icon>Bevestigen</button><button class="link danger rc-delete" data-id="${esc(r.id)}">Bon weggooien</button></div>
@@ -524,8 +537,8 @@ class BonusscannerPanel extends HTMLElement {
       <h3><ha-icon icon="mdi:receipt-text-outline"></ha-icon>Bonnetje scannen</h3>
       <p class="muted">Een foto van je kassabon gaat via de AI Task van Home Assistant naar een AI-integratie die foto's leest, zoals Google Gemini (gratis tier), OpenAI, Claude of lokaal Ollama met een vision-model. De foto blijft 30 dagen in je mediamap.</p>
       ${ents.length
-        ? `<label class="target">AI Task <select class="opt-ai-task" ${disabled}><option value="">Automatisch</option>${ents.map((id) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(friendly(this._hass, id))}</option>`).join("")}</select></label>
-           <p class="muted small">${entry.ai_task_used ? `Gebruikt: <b>${esc(friendly(this._hass, entry.ai_task_used))}</b>.` : ""} Automatisch = de AI Task uit Instellingen → Systeem → AI Task, anders de eerste die foto's kan lezen.</p>`
+        ? `<label class="target">AI Task <select class="opt-ai-task" ${disabled}><option value="">Standaard van Home Assistant</option>${ents.map((id) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(friendly(this._hass, id))}</option>`).join("")}</select></label>
+           <p class="muted small">${entry.ai_task_used ? `Gebruikt: <b>${esc(friendly(this._hass, entry.ai_task_used))}</b>${cur ? "" : entry.ai_task_used === entry.ai_task_default ? " (standaard van Home Assistant)" : entry.ai_task_default ? " (de standaard van Home Assistant kan geen foto's lezen)" : " (geen standaard ingesteld in Home Assistant)"}.` : ""} Standaard volgt de AI Task uit Instellingen → Systeem → AI Task, ook als je die later wijzigt. Kies hier alleen iets als BonusScanner een andere moet gebruiken.</p>`
         : `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Geen AI Task gevonden die foto's kan lezen. Voeg bijvoorbeeld de integratie Google Generative AI toe (gratis tier); daarna verschijnt hij hier.</p>`}
     </section>`;
   }
@@ -1063,10 +1076,14 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
           .map((sel) => {
             const line = Number(sel.dataset.line);
             if (sel.value === "__extra") return { line, extra: true };
-            const [todo_entity, uid] = sel.value.split("|");
-            return { line, todo_entity: todo_entity || null, uid };
+            const [kind, todo_entity, ...rest] = sel.value.split("|");
+            return { line, todo_entity: todo_entity || null, uid: rest.join("|"), open: kind === "open" };
           });
-        this._ws({ type: "bonusscanner/receipt_confirm", entry_id: entry.entry_id, receipt_id: b.dataset.id, links }, `Bon verwerkt: ${links.length} ${links.length === 1 ? "regel" : "regels"} meegeteld`);
+        const ticks = links.filter((l) => l.open).length;
+        this._ws(
+          { type: "bonusscanner/receipt_confirm", entry_id: entry.entry_id, receipt_id: b.dataset.id, links },
+          `Bon verwerkt: ${links.length} ${links.length === 1 ? "regel" : "regels"} meegeteld${ticks ? `, ${ticks} afgevinkt op je lijst` : ""}`
+        );
       })
     );
     $$(".rc-delete").forEach((b) => b.addEventListener("click", () => this._ws({ type: "bonusscanner/receipt_delete", entry_id: entry.entry_id, receipt_id: b.dataset.id }, "Bon weggegooid")));

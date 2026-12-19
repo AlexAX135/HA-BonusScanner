@@ -142,15 +142,25 @@ def _store_factor(receipt: dict[str, Any], record: dict[str, Any]) -> float:
     return 1.0 if a in b or b in a or a.split()[0] == b.split()[0] else 0.6
 
 
+def open_records(items: dict[str, list[dict[str, str]]]) -> list[dict[str, Any]]:
+    """Items die nog op een lijst staan; bij bevestigen van de bon worden ze afgevinkt."""
+    return [
+        {"todo_entity": entity, "uid": item["uid"], "item": item["summary"], "open": True}
+        for entity, its in items.items()
+        for item in its
+        if item.get("uid")
+    ]
+
+
 def propose(receipt: dict[str, Any], records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Koppel elke bonregel aan hooguit één afgevinkt item (beste score eerst)."""
+    """Koppel elke bonregel aan hooguit één item (beste score eerst, afgevinkte voor open)."""
     pairs = sorted(
         (
             (line_score(r, line) * _store_factor(receipt, r), i, r)
             for i, line in enumerate(receipt["lines"])
             for r in records
         ),
-        key=lambda p: -p[0],
+        key=lambda p: (-p[0], bool(p[2].get("open"))),
     )
     used_lines: set[int] = set()
     used_records: set[tuple[str, str]] = set()
@@ -161,7 +171,12 @@ def propose(receipt: dict[str, Any], records: list[dict[str, Any]]) -> list[dict
             continue
         used_lines.add(i)
         used_records.add(key)  # type: ignore[arg-type]
-        result[i] = {"todo_entity": r.get("todo_entity"), "uid": r.get("uid"), "score": round(score, 2)}
+        result[i] = {
+            "todo_entity": r.get("todo_entity"),
+            "uid": r.get("uid"),
+            "score": round(score, 2),
+            "open": bool(r.get("open")),
+        }
     out = []
     for i, line in enumerate(receipt["lines"]):
         match = result.get(i)

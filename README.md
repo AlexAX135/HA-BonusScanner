@@ -112,10 +112,12 @@ de bespaarteller slepen of plakken (Ctrl+V).
 
 - De foto wordt gelezen door de **AI Task** van Home Assistant. Daarvoor heb je een AI-integratie
   nodig die foto's leest, bijvoorbeeld *Google Generative AI* (de gratis tier volstaat), OpenAI,
-  Anthropic of lokaal Ollama met een vision-model. Kies hem bij *Instellingen → Systeem → AI Task*,
-  of per BonusScanner-installatie onder *Instellingen → Bonnetje scannen*.
+  Anthropic of lokaal Ollama met een vision-model. BonusScanner volgt standaard de AI Task uit
+  *Instellingen → Systeem → AI Task* (ook als je die later wijzigt). Wil je een andere, kies die dan
+  onder *Instellingen → Bonnetje scannen* in het paneel.
 - Kortingsregels ("BONUS", "Actie") worden bij het product erboven opgeteld. Elke regel wordt
-  gekoppeld aan wat je de dagen ervoor hebt afgevinkt (met voorkeur voor dezelfde winkel).
+  gekoppeld aan wat je de dagen ervoor hebt afgevinkt (met voorkeur voor dezelfde winkel), of aan
+  een item dat nog open op je lijst staat: dat wordt bij bevestigen afgevinkt als gehaald.
 - Je controleert de koppelingen; na **Bevestigen** tellen de bedragen van de bon als exact en
   vervangen ze schattingen (≈). Korting voor iets dat niet op je lijst stond, kun je meetellen.
 - De foto staat in je mediamap onder `bonusscanner/bonnen` en wordt na 30 dagen gewist. Bij een
