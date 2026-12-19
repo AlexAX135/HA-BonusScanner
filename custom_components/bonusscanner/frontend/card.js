@@ -6,9 +6,10 @@
 // mode: vast                 vast (standaard) | lijst | beide
 // max_items: 5
 // stores: [Lidl, Jumbo]      (optioneel, alleen deze winkels)
+// exclude_stores: [action]   (optioneel, deze winkels niet tonen; alleen in deze kaart)
 // show_upcoming: false       ook aanbiedingen die nog moeten beginnen
 
-import { LOGO_CSS, discount, esc, euro, logoHtml, period, wireLogos } from "./common.js";
+import { LOGO_CSS, STORE_OPTIONS, discount, esc, euro, logoHtml, period, wireLogos } from "./common.js";
 import "./list-card.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -23,11 +24,14 @@ class BonusscannerCard extends HTMLElement {
       schema: [
         { name: "title", selector: { text: {} } },
         { name: "max_items", selector: { number: { min: 1, max: 30, mode: "box" } } },
-        { name: "stores", selector: { text: { multiple: true } } },
         { name: "show_upcoming", selector: { boolean: {} } },
+        {
+          name: "exclude_stores",
+          selector: { select: { multiple: true, custom_value: true, mode: "dropdown", options: STORE_OPTIONS } },
+        },
       ],
       computeLabel: (s) =>
-        ({ title: "Titel", max_items: "Maximaal aantal", stores: "Alleen deze winkels (leeg = alle)", show_upcoming: "Ook aanbiedingen die nog moeten beginnen" })[s.name],
+        ({ title: "Titel", max_items: "Maximaal aantal", show_upcoming: "Ook aanbiedingen die nog moeten beginnen", exclude_stores: "Winkels niet tonen in deze kaart" })[s.name],
     };
   }
 
@@ -71,6 +75,8 @@ class BonusscannerCard extends HTMLElement {
     let hits = entries.flatMap((e) => [...(mode !== "lijst" ? e.keyword_hits : []), ...(mode !== "vast" ? e.list_hits : [])]);
     const stores = (this._config.stores || []).map((s) => String(s).toLowerCase());
     if (stores.length) hits = hits.filter((h) => stores.includes(String(h.store).toLowerCase()));
+    const excluded = (this._config.exclude_stores || []).map((s) => String(s).toLowerCase());
+    if (excluded.length) hits = hits.filter((h) => !excluded.includes(String(h.store).toLowerCase()));
     if (!this._config.show_upcoming) hits = hits.filter((h) => !period(h).upcoming);
     // Dubbele (vast én lijst) maar één keer, daarna: hoogste korting eerst, dan wat het eerst afloopt.
     const seen = new Set();

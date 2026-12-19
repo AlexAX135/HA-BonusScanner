@@ -53,6 +53,22 @@ Wijzigingen gelden direct, zonder herstart.
 De volledige bron (~640 KB) wordt nooit als attribuut opgeslagen; alleen de treffers.
 De lijst met treffers wordt bovendien niet in de recorder-database bewaard.
 
+## Meldingen
+
+Onder *Instellingen → Meldingen* in het paneel zet je pushberichten aan:
+
+- **Naar**: je telefoon(s) met de Home Assistant-app (`notify.mobile_app_…`), een andere
+  meldingsdienst, of een melding in Home Assistant zelf.
+- **Wanneer**: op vaste dagen en een vaste tijd (bijv. maandag 08:00), of direct zodra er een nieuwe
+  aanbieding bijkomt. Dat laatste gebeurt na een update van de bron, of als je iets op je lijst zet
+  dat in de aanbieding is.
+- **Waarover**: vaste zoektermen, je boodschappenlijst of allebei, met maximaal *n* aanbiedingen per
+  bericht (hoogste korting eerst). Wat al gemeld is, wordt onthouden, zodat je alleen nieuwe
+  aanbiedingen krijgt (uit te zetten bij vaste momenten).
+- **Stuur testmelding** stuurt meteen een bericht met de huidige aanbiedingen.
+
+Tik je op het bericht, dan opent het BonusScanner-paneel.
+
 ## Dashboardkaarten
 
 De integratie laadt de kaarten automatisch; je hoeft geen resource toe te voegen. Kies op een dashboard
@@ -65,7 +81,8 @@ type: custom:bonusscanner-card
 title: Aanbiedingen     # optioneel
 max_items: 5
 show_upcoming: false    # ook aanbiedingen die nog moeten beginnen
-stores: [Lidl, Jumbo]   # optioneel
+stores: [Lidl, Jumbo]   # optioneel, alleen deze winkels
+exclude_stores: [action] # optioneel, deze winkels niet tonen (alleen in deze kaart)
 ```
 
 **BonusScanner boodschappenlijst**: je to-do-lijst met bij elk item de beste aanbieding (hoogste

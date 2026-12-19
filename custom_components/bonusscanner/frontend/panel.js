@@ -21,6 +21,15 @@ const WEEKS = [
   ["volgende", "Volgende week"],
   ["beide", "Beide"],
 ];
+const DAYS = [
+  ["mon", "ma"],
+  ["tue", "di"],
+  ["wed", "wo"],
+  ["thu", "do"],
+  ["fri", "vr"],
+  ["sat", "za"],
+  ["sun", "zo"],
+];
 
 class BonusscannerPanel extends HTMLElement {
   constructor() {
@@ -226,6 +235,65 @@ class BonusscannerPanel extends HTMLElement {
       ${body}`;
   }
 
+  _notifyServices() {
+    return Object.keys(this._hass?.services?.notify || {})
+      .filter((s) => s !== "send_message")
+      .sort((a, b) => Number(!a.startsWith("mobile_app_")) - Number(!b.startsWith("mobile_app_")) || a.localeCompare(b));
+  }
+
+  _notifyView(entry) {
+    const n = entry.notify || {};
+    const disabled = this._saving ? "disabled" : "";
+    const services = this._notifyServices();
+    const label = (svc) =>
+      svc === "persistent_notification"
+        ? "Melding in Home Assistant"
+        : svc.replace(/^mobile_app_/, "").replace(/_/g, " ");
+    const icon = (svc) => (svc.startsWith("mobile_app_") ? "mdi:cellphone" : svc === "persistent_notification" ? "mdi:bell-outline" : "mdi:message-outline");
+    const off = n.enabled ? "" : "dim";
+    return `
+      <section class="card notify">
+        <h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Meldingen</h3>
+        <p class="muted">Krijg een pushbericht als iets van je vaste zoektermen of je boodschappenlijst in de aanbieding is.</p>
+        <label class="switch"><input type="checkbox" class="opt-n-enabled" ${n.enabled ? "checked" : ""} ${disabled}><span>Meldingen aan</span></label>
+        <div class="${off}">
+          <h4>Naar</h4>
+          <div class="checks">
+            ${services.length ? services.map((svc) => `<label class="check"><input type="checkbox" class="opt-n-service" value="${esc(svc)}" ${(n.services || []).includes(svc) ? "checked" : ""} ${disabled}><ha-icon icon="${icon(svc)}"></ha-icon>${esc(label(svc))}</label>`).join("") : `<span class="muted">Geen meldingsdiensten gevonden. Installeer de Home Assistant-app op je telefoon.</span>`}
+          </div>
+          <h4>Wanneer</h4>
+          <div class="segmented">
+            <button class="opt-n-when ${n.when !== "new" ? "active" : ""}" data-when="schedule" ${disabled}>Op vaste momenten</button>
+            <button class="opt-n-when ${n.when === "new" ? "active" : ""}" data-when="new" ${disabled}>Direct bij een nieuwe aanbieding</button>
+          </div>
+          ${n.when !== "new" ? `
+          <div class="when-row">
+            <div class="days">${DAYS.map(([v, l]) => `<button class="day opt-n-day ${(n.days || []).includes(v) ? "active" : ""}" data-day="${v}" ${disabled}>${l}</button>`).join("")}</div>
+            <label class="time">om <input type="time" class="opt-n-time" value="${esc(n.time || "08:00")}" ${disabled}></label>
+          </div>
+          <label class="switch"><input type="checkbox" class="opt-n-only-new" ${n.only_new ? "checked" : ""} ${disabled}><span>Alleen aanbiedingen die nog niet gemeld zijn</span></label>` : `<p class="muted small">Je krijgt een bericht zodra er na een update een aanbieding bijkomt, of als je iets op je lijst zet dat in de aanbieding is.</p>`}
+          <h4>Waarover</h4>
+          <div class="checks">
+            <label class="check"><input type="checkbox" class="opt-n-source" value="keyword" ${(n.sources || []).includes("keyword") ? "checked" : ""} ${disabled}><ha-icon icon="mdi:tag-search-outline"></ha-icon>Vaste zoektermen</label>
+            <label class="check"><input type="checkbox" class="opt-n-source" value="list" ${(n.sources || []).includes("list") ? "checked" : ""} ${disabled}><ha-icon icon="mdi:cart-outline"></ha-icon>Boodschappenlijst</label>
+          </div>
+          <label class="max">Maximaal <input type="number" min="1" max="50" class="opt-n-max" value="${esc(n.max_items || 10)}" ${disabled}> aanbiedingen per bericht</label>
+          <div class="test-row"><button class="btn opt-n-test" ${disabled || (!(n.services || []).length ? "disabled" : "")}><ha-icon icon="mdi:send-outline"></ha-icon>Stuur testmelding</button>${entry.notify_last_sent ? `<span class="muted small">Laatst verstuurd: ${esc(entry.notify_last_sent.replace("T", " ").slice(0, 16))}</span>` : ""}</div>
+        </div>
+      </section>`;
+  }
+
+  async _testNotify(entry) {
+    try {
+      const res = await this._hass.callWS({ type: "bonusscanner/test_notify", entry_id: entry.entry_id });
+      toast(this, res.sent ? `Testmelding verstuurd met ${res.sent} aanbieding${res.sent === 1 ? "" : "en"}` : "Testmelding verstuurd");
+      this._data = await this._hass.callWS({ type: "bonusscanner/deals" });
+      this._render();
+    } catch (err) {
+      toast(this, `Testmelding mislukt: ${err?.message || err}`);
+    }
+  }
+
   _settingsView(entry) {
     if (!this._admin) return `<div class="empty-state"><ha-icon icon="mdi:shield-lock-outline"></ha-icon><p>Alleen beheerders kunnen de instellingen wijzigen.</p></div>`;
     const icons = this._data?.icons || {};
@@ -259,6 +327,7 @@ class BonusscannerPanel extends HTMLElement {
           ${WEEKS.map(([v, l]) => `<button class="opt-week ${entry.week === v ? "active" : ""}" data-week="${v}" ${disabled}>${l}</button>`).join("")}
         </div>
       </section>
+      ${this._notifyView(entry)}
       <section class="card">
         <h3><ha-icon icon="mdi:database-outline"></ha-icon>Bron</h3>
         <p class="muted">Standaard de openbare Bonusscanner-feed. Heb je een eigen fork, vul dan je eigen <code>deals.json</code>-URL in.</p>
@@ -379,12 +448,28 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
         .check { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--divider-color); cursor: pointer; }
         .check:hover { background: var(--secondary-background-color); }
-        .check input { accent-color: var(--primary-color); width: 16px; height: 16px; margin: 0; }
+        .check input { accent-color: var(--primary-color); width: 16px; height: 16px; margin: 0; flex: none; }
         .check .fail { color: var(--warning-color, #ffa600); margin-left: auto; }
         .link { border: none; background: none; color: var(--primary-color); cursor: pointer; font: inherit; padding: 0; }
         .segmented { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
         .segmented button { border: none; background: none; color: inherit; padding: 8px 16px; cursor: pointer; font: inherit; }
         .segmented button.active { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .notify h4 { margin: 16px 0 8px; font-size: 13px; font-weight: 500; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
+        .notify .dim { opacity: .45; pointer-events: none; }
+        .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin: 8px 0 0; font-size: 14px; }
+        .switch input { accent-color: var(--primary-color); width: 18px; height: 18px; margin: 0; }
+        .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+        .days { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+        .day { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--divider-color); background: none; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+        .day.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .time, .max { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+        .time input, .max input { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); }
+        .max { margin-top: 16px; }
+        .max input { width: 64px; }
+        .btn { display: inline-flex; align-items: center; gap: 6px; border: none; border-radius: 999px; padding: 8px 16px; background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; cursor: pointer; --mdc-icon-size: 18px; }
+        .btn[disabled] { opacity: .5; cursor: default; }
+        .test-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+        .test-row .muted { margin: 0; }
         .opt-url-form { display: flex; gap: 8px; }
         .opt-url { flex: 1; min-width: 0; }
         pre { background: var(--secondary-background-color); padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-x: auto; margin: 0; }
@@ -471,6 +556,48 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
     );
     root.querySelector(".opt-all")?.addEventListener("click", () => this._save({ stores: [] }));
     $$(".opt-week").forEach((b) => b.addEventListener("click", () => this._save({ week: b.dataset.week })));
+    const notify = (changes) => this._save({ notify: changes });
+    root.querySelector(".opt-n-enabled")?.addEventListener("change", (ev) => {
+      const changes = { enabled: ev.target.checked };
+      // Eerste keer aanzetten: kies de telefoon(s) alvast.
+      if (ev.target.checked && !(entry.notify?.services || []).length)
+        changes.services = this._notifyServices().filter((s) => s.startsWith("mobile_app_"));
+      notify(changes);
+    });
+    $$(".opt-n-service").forEach((cb) =>
+      cb.addEventListener("change", () => notify({ services: [...$$(".opt-n-service")].filter((c) => c.checked).map((c) => c.value) }))
+    );
+    $$(".opt-n-when").forEach((b) => b.addEventListener("click", () => notify({ when: b.dataset.when })));
+    $$(".opt-n-day").forEach((b) =>
+      b.addEventListener("click", () => {
+        const days = new Set(entry.notify?.days || []);
+        if (days.has(b.dataset.day)) days.delete(b.dataset.day);
+        else days.add(b.dataset.day);
+        if (!days.size) {
+          toast(this, "Kies minstens één dag.");
+          return;
+        }
+        notify({ days: DAYS.map(([v]) => v).filter((d) => days.has(d)) });
+      })
+    );
+    root.querySelector(".opt-n-time")?.addEventListener("change", (ev) => ev.target.value && notify({ time: ev.target.value }));
+    root.querySelector(".opt-n-only-new")?.addEventListener("change", (ev) => notify({ only_new: ev.target.checked }));
+    $$(".opt-n-source").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        const sources = [...$$(".opt-n-source")].filter((c) => c.checked).map((c) => c.value);
+        if (!sources.length) {
+          toast(this, "Kies minstens één bron.");
+          cb.checked = true;
+          return;
+        }
+        notify({ sources });
+      })
+    );
+    root.querySelector(".opt-n-max")?.addEventListener("change", (ev) => {
+      const value = Math.min(50, Math.max(1, Number(ev.target.value) || 10));
+      notify({ max_items: value });
+    });
+    root.querySelector(".opt-n-test")?.addEventListener("click", () => this._testNotify(entry));
     root.querySelector(".opt-url-form")?.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const url = root.querySelector(".opt-url").value.trim();

@@ -39,6 +39,12 @@ export const STORES = {
   makro: { color: "#fcec19", fg: "#012570" },
 };
 
+// Keuzelijst voor kaarteditors (winkels uitsluiten).
+export const STORE_OPTIONS = Object.keys(STORES).map((key) => ({
+  value: key,
+  label: { plus: "PLUS", dekamarkt: "DekaMarkt" }[key] || key.replace(/(^|\s|&\s)\S/g, (c) => c.toUpperCase()),
+}));
+
 export const storeInfo = (name) => STORES[String(name || "").toLowerCase()] || { color: "#757575" };
 
 export const initials = (name) =>

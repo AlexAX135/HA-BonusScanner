@@ -10,16 +10,11 @@
 // Toont de lijst met per item de beste aanbieding die BonusScanner vond. Items
 // toevoegen, hernoemen, afvinken en verwijderen kan direct in de kaart.
 
-import { LOGO_CSS, STORES, discount, esc, euro, friendly, logoHtml, period, todoLists, wireLogos } from "./common.js";
+import { LOGO_CSS, STORE_OPTIONS, discount, esc, euro, friendly, logoHtml, period, todoLists, wireLogos } from "./common.js";
 
 const DEALS_REFRESH_MS = 5 * 60 * 1000;
 // De integratie zoekt ~2 s na een wijziging opnieuw; daarna halen we de treffers op.
 const REMATCH_DELAY_MS = 3500;
-
-const STORE_OPTIONS = Object.keys(STORES).map((key) => ({
-  value: key,
-  label: { plus: "PLUS", dekamarkt: "DekaMarkt" }[key] || key.replace(/(^|\s|&\s)\S/g, (c) => c.toUpperCase()),
-}));
 
 const bestFirst = (a, b) =>
   Number(period(a).upcoming) - Number(period(b).upcoming) || discount(b) - discount(a) || (period(a).days ?? 99) - (period(b).days ?? 99);

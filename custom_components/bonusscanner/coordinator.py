@@ -96,6 +96,7 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
         )
         self._source: Source | None = None
         self.version: str | None = None
+        self.notifier: Any = None
         self._unsub_lists: Callable[[], None] | None = None
         self._rematch_debouncer = Debouncer(
             hass,
@@ -138,6 +139,8 @@ class BonusscannerCoordinator(DataUpdateCoordinator[BonusscannerData]):
     async def async_apply_options(self, refetch: bool = False) -> None:
         """Pas gewijzigde instellingen toe zonder de entry te herladen."""
         self.async_start_list_tracking()
+        if self.notifier is not None:
+            self.notifier.async_setup_triggers()
         if refetch or self._source is None:
             await self.async_refresh()
         else:

@@ -4,6 +4,16 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.8.0]
+
+### Nieuw
+- **Meldingen**: pushberichten als iets van je vaste zoektermen of boodschappenlijst in de
+  aanbieding is. Volledig in te stellen in het paneel: naar welk apparaat, op vaste dagen en tijd
+  of direct bij een nieuwe aanbieding, over welke bron, alleen nieuwe aanbiedingen, en een
+  testknop.
+- Aanbiedingenkaart: winkels uitsluiten in alleen die kaart (`exclude_stores`), net als in de
+  boodschappenlijstkaart.
+
 ## [0.7.1]
 
 ### Nieuw
