@@ -22,20 +22,20 @@ export const euro = (v) =>
 
 export const STORES = {
   "albert heijn": { color: "#04ace6" },
-  jumbo: { color: "#eeb717" },
+  jumbo: { color: "#ffcc00", fg: "#000" },
   lidl: { color: "#0050aa", phu: "phu:lidl" },
   aldi: { color: "#2490d7", phu: "phu:aldi-nord" },
-  plus: { color: "#e2001a" },
+  plus: { color: "#7fbb1d" },
   dirk: { color: "#d2001e" },
-  hoogvliet: { color: "#003d7c" },
-  dekamarkt: { color: "#e30613" },
+  hoogvliet: { color: "#50abf4" },
+  dekamarkt: { color: "#e41f13" },
   vomar: { color: "#e2001a" },
-  spar: { color: "#00843d" },
+  spar: { color: "#157946" },
   etos: { color: "#1d1d6b" },
   kruidvat: { color: "#e30613" },
-  action: { color: "#0071ce" },
-  "gall & gall": { color: "#7b1e3a" },
-  makro: { color: "#003e7e" },
+  action: { color: "#001489" },
+  "gall & gall": { color: "#ff641e", fg: "#242323" },
+  makro: { color: "#fcec19", fg: "#012570" },
 };
 
 export const storeInfo = (name) => STORES[String(name || "").toLowerCase()] || { color: "#757575" };
@@ -65,7 +65,7 @@ export const logoHtml = (name, size = 32, icons = {}) => {
   const base = phu
     ? `<ha-icon class="brand" icon="${esc(phu)}"></ha-icon>`
     : `<span class="initials" style="font-size:${Math.max(9, Math.round(size * 0.34))}px">${esc(initials(name))}</span>`;
-  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
+  return `<span class="logo" title="${esc(name)}" style="width:${size}px;height:${size}px;--logo-color:${info.color};--logo-fg:${info.fg || "#fff"};--mdc-icon-size:${Math.round(size * 0.7)}px">${base}<img alt="" data-sources="${esc(JSON.stringify(sources.slice(1)))}" src="${esc(sources[0])}"></span>`;
 };
 
 // Koppel de terugval-keten aan alle logo's in een root.
@@ -92,10 +92,10 @@ export const wireLogos = (root) => {
 
 export const LOGO_CSS = `
   .logo { position: relative; display: inline-flex; flex: none; border-radius: 22%; overflow: hidden; background: var(--logo-color); }
-  .logo .initials { margin: auto; color: #fff; font-weight: 700; letter-spacing: .02em; }
+  .logo .initials { margin: auto; color: var(--logo-fg, #fff); font-weight: 700; letter-spacing: .02em; }
   .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; box-sizing: border-box; padding: 8%; }
   .logo img.ok { display: block; }
-  .logo ha-icon.brand { margin: auto; color: #fff; display: flex; }
+  .logo ha-icon.brand { margin: auto; color: var(--logo-fg, #fff); display: flex; }
 `;
 
 // ---- Aanbiedingsperiode ----

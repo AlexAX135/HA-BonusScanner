@@ -7,6 +7,9 @@ Assistant tonen dat als release notes bij de update.
 ## [0.6.2]
 
 ### Nieuw
+- Alle 15 winkels hebben nu een eigen `bsi:`-icoon: Jumbo, PLUS, DekaMarkt, Hoogvliet,
+  Spar, Etos, Action, Gall & Gall en Makro zijn erbij.
+- Winkeltegels in de huisstijl van de winkel (bijv. zwart op geel voor Jumbo).
 - Release notes: bij elke update zie je in Home Assistant wat er veranderd is.
 
 ## [0.6.1]
