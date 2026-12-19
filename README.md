@@ -106,7 +106,9 @@ afgevinkt".
 ## Bonnetje scannen
 
 Met **Bonnetje scannen** (in de bespaarteller van de Favorieten-tab, of het bonnetje-icoon in de
-boodschappenkaart) maak je een foto van je kassabon; in de Home Assistant-app opent direct de camera.
+boodschappenkaart) maak je een foto van je kassabon of kies je een bestaande foto of screenshot,
+bijvoorbeeld een digitale bon uit de AH- of Jumbo-app. Op de computer kun je een afbeelding ook naar
+de bespaarteller slepen of plakken (Ctrl+V).
 
 - De foto wordt gelezen door de **AI Task** van Home Assistant. Daarvoor heb je een AI-integratie
   nodig die foto's leest, bijvoorbeeld *Google Generative AI* (de gratis tier volstaat), OpenAI,

@@ -18,7 +18,9 @@ RECEIPT_KEEP_DAYS = 30
 MATCH_DAYS = 3  # afgevinkt tot zoveel dagen voor de bondatum
 MIN_SCORE = 0.5
 
-INSTRUCTIONS = """Lees deze foto van een Nederlandse kassabon en geef ALLEEN JSON terug, zonder uitleg.
+INSTRUCTIONS = """Lees deze afbeelding van een Nederlandse kassabon en geef ALLEEN JSON terug, zonder uitleg.
+Het kan een foto van een papieren bon zijn, of een screenshot van een digitale bon uit een supermarkt-app
+(bijv. Albert Heijn of Jumbo), waar korting vaak als "Bonus", "Actie" of "Je bespaart" bij een product staat.
 
 Formaat:
 {"store": "winkelnaam", "date": "JJJJ-MM-DD", "lines": [{"text": "regel zoals op de bon", "qty": 1, "price": 2.49, "discount": 0.0}], "total": 12.34, "total_discount": 1.20}

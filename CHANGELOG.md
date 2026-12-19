@@ -10,6 +10,9 @@ Assistant tonen dat als release notes bij de update.
 - De vier tegels bovenaan het paneel zijn klikbaar: *vaste zoektermen* en *op je lijst* openen hun tab,
   *verloopt binnenkort* toont wat vandaag of morgen afloopt en *hoogste korting* toont alle
   aanbiedingen met de hoogste korting eerst.
+- Bon toevoegen kan nu ook met een bestaande foto of screenshot, bijvoorbeeld een digitale bon uit de
+  AH- of Jumbo-app. Op de computer kun je een afbeelding ook naar de bespaarteller slepen of plakken
+  (Ctrl+V).
 
 ## [0.11.0]
 

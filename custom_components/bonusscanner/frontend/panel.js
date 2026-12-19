@@ -75,6 +75,23 @@ class BonusscannerPanel extends HTMLElement {
     if (menu) menu.hass = hass;
   }
 
+  connectedCallback() {
+    // Screenshot plakken (Ctrl+V) in de Favorieten-tab: meteen als bon inlezen.
+    this._onPaste = (ev) => {
+      if (this._view !== "favorites" || this._scanning || !this._entry) return;
+      const file = [...(ev.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+      if (file) {
+        ev.preventDefault();
+        this._scan(this._entry, file);
+      }
+    };
+    window.addEventListener("paste", this._onPaste);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("paste", this._onPaste);
+  }
+
   set narrow(narrow) {
     this._narrow = narrow;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
@@ -469,7 +486,8 @@ class BonusscannerPanel extends HTMLElement {
       })
       .join("");
     return `<section class="card savings">
-      <h3><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>Bespaarteller<label class="btn scan ${this._scanning ? "busy" : ""}" title="Foto van je kassabon: echte prijzen en korting"><input type="file" accept="image/*" capture="environment" class="rc-file" hidden ${this._scanning ? "disabled" : ""}><ha-icon icon="${this._scanning ? "mdi:loading" : "mdi:camera-outline"}" class="${this._scanning ? "spin" : ""}"></ha-icon>${this._scanning ? "Bon wordt gelezen…" : "Bonnetje scannen"}</label></h3>
+      <h3><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>Bespaarteller<label class="btn scan ${this._scanning ? "busy" : ""}" title="Foto of screenshot van je kassabon (ook een digitale bon uit de AH- of Jumbo-app). Je kunt een afbeelding ook hierheen slepen of plakken."><input type="file" accept="image/*" class="rc-file" hidden ${this._scanning ? "disabled" : ""}><ha-icon icon="${this._scanning ? "mdi:loading" : "mdi:camera-outline"}" class="${this._scanning ? "spin" : ""}"></ha-icon>${this._scanning ? "Bon wordt gelezen…" : "Bon toevoegen"}</label></h3>
+      <p class="muted small drop-hint">Maak een foto, kies een screenshot (bijv. een digitale bon uit de AH-app), of sleep of plak een afbeelding hier.</p>
       <div class="sav-top">
         <div><div class="sav-big">${esc(money(m.total))}</div><div class="muted small">deze maand${m.estimated ? `, waarvan ≈ ${esc(money(m.estimated))} geschat` : ""} · ${m.actions} ${m.actions === 1 ? "actie" : "acties"}${m.unpriced ? ` (${m.unpriced} zonder prijs)` : ""} · dit jaar ${esc(money(s.year_total))}</div></div>
         ${bars ? `<div class="mbars">${bars}</div>` : ""}
@@ -871,6 +889,8 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         .card h3 .scan ha-icon { color: inherit; --mdc-icon-size: 18px; }
         .card h3 .scan.busy { opacity: .7; cursor: default; }
         .receipt { border-color: var(--primary-color); }
+        .card.savings.drop { border-color: var(--primary-color); border-style: dashed; background: rgba(var(--rgb-primary-color, 3,169,244), .06); }
+        .drop-hint { margin: 2px 0 8px; }
         .rc-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 12px; }
         .rc-table td { padding: 8px 4px; border-top: 1px solid var(--divider-color); vertical-align: middle; }
         .rc-table .amt { white-space: nowrap; text-align: right; }
@@ -1022,6 +1042,17 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
       });
     });
     root.querySelector(".rc-file")?.addEventListener("change", (ev) => this._scan(entry, ev.target.files?.[0]));
+    const savings = root.querySelector(".card.savings");
+    if (savings) {
+      savings.addEventListener("dragover", (ev) => { ev.preventDefault(); savings.classList.add("drop"); });
+      savings.addEventListener("dragleave", () => savings.classList.remove("drop"));
+      savings.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        savings.classList.remove("drop");
+        const file = [...(ev.dataTransfer?.files || [])].find((f) => f.type.startsWith("image/"));
+        if (file) this._scan(entry, file);
+      });
+    }
     root.querySelector(".opt-ai-task")?.addEventListener("change", (ev) => this._save({ receipts: { ai_task_entity: ev.target.value || null } }));
     $$(".rc-confirm").forEach((b) =>
       b.addEventListener("click", () => {
