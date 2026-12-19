@@ -99,7 +99,7 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
     assert "AI Task" in (await resp.json())["message"]
 
     hass.config.components.add("ai_task")
-    hass.states.async_set("ai_task.google_ai_task", "unknown")
+    hass.states.async_set("ai_task.google_ai_task", "unknown", {"supported_features": 3})
     generate = AsyncMock(return_value=SimpleNamespace(data=AI_TEXT))
     with patch("custom_components.bonusscanner.receipt_scanner._async_generate", generate):
         form = aiohttp.FormData()
@@ -136,3 +136,16 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
     assert (await ws.receive_json())["success"]
     assert not (tmp_path / "bonusscanner" / "bonnen" / f"{receipt['id']}.jpg").exists()
     assert len(coordinator.storage.savings) == 2  # bevestigde bedragen blijven
+
+
+async def test_resolve_ai_task(hass) -> None:
+    """Kies de ingestelde AI Task, anders de eerste die foto's kan lezen."""
+    from custom_components.bonusscanner.receipt_scanner import ai_task_entities, resolve_ai_task
+
+    hass.states.async_set("ai_task.tekst", "unknown", {"supported_features": 1})
+    assert resolve_ai_task(hass, None) is None
+    hass.states.async_set("ai_task.zien_b", "unknown", {"supported_features": 3})
+    hass.states.async_set("ai_task.zien_a", "unknown", {"supported_features": 7})
+    assert ai_task_entities(hass) == ["ai_task.zien_a", "ai_task.zien_b"]
+    assert resolve_ai_task(hass, None) == "ai_task.zien_a"
+    assert resolve_ai_task(hass, "ai_task.zien_b") == "ai_task.zien_b"

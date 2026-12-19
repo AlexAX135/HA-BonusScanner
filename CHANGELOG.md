@@ -4,6 +4,15 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.2]
+
+### Opgelost
+- Bonnetje scannen gaf de foutmelding *No entity_id provided and no preferred entity set* als er in
+  Home Assistant geen standaard-AI Task was ingesteld. BonusScanner kiest nu zelf een AI Task die
+  foto's kan lezen: die uit *Instellingen → Systeem → AI Task*, anders de eerste geschikte.
+- In *Instellingen → Bonnetje scannen* kun je de AI Task ook zelf kiezen; je ziet welke er gebruikt wordt.
+- Is er geen geschikte AI Task, dan krijg je een duidelijke Nederlandse melding met uitleg wat je moet doen.
+
 ## [0.11.1]
 
 ### Verbeterd

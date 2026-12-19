@@ -31,6 +31,7 @@ from .receipt_scanner import (
     CONF_RECEIPTS,
     ai_task_entities,
     async_delete_receipt,
+    resolve_ai_task,
     receipt_payload,
 )
 from .receipts import apply_line, extra_record
@@ -96,6 +97,9 @@ def _entry_payload(entry: BonusscannerConfigEntry) -> dict[str, Any]:
         "prices": coordinator.storage.prices,
         "receipts": receipt_payload(coordinator),
         "receipt_settings": {"ai_task_entity": None, **(options.get(CONF_RECEIPTS) or {})},
+        "ai_task_used": resolve_ai_task(
+            coordinator.hass, (options.get(CONF_RECEIPTS) or {}).get("ai_task_entity")
+        ),
     }
 
 

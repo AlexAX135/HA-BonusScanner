@@ -524,8 +524,9 @@ class BonusscannerPanel extends HTMLElement {
       <h3><ha-icon icon="mdi:receipt-text-outline"></ha-icon>Bonnetje scannen</h3>
       <p class="muted">Een foto van je kassabon gaat via de AI Task van Home Assistant naar een AI-integratie die foto's leest, zoals Google Gemini (gratis tier), OpenAI, Claude of lokaal Ollama met een vision-model. De foto blijft 30 dagen in je mediamap.</p>
       ${ents.length
-        ? `<label class="target">AI Task <select class="opt-ai-task" ${disabled}><option value="">Standaard (Instellingen → AI Task)</option>${ents.map((id) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(friendly(this._hass, id))}</option>`).join("")}</select></label>`
-        : `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Geen AI Task gevonden. Voeg bijvoorbeeld de integratie Google Generative AI toe en kies die bij Instellingen → Systeem → AI Task.</p>`}
+        ? `<label class="target">AI Task <select class="opt-ai-task" ${disabled}><option value="">Automatisch</option>${ents.map((id) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(friendly(this._hass, id))}</option>`).join("")}</select></label>
+           <p class="muted small">${entry.ai_task_used ? `Gebruikt: <b>${esc(friendly(this._hass, entry.ai_task_used))}</b>.` : ""} Automatisch = de AI Task uit Instellingen → Systeem → AI Task, anders de eerste die foto's kan lezen.</p>`
+        : `<p class="warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Geen AI Task gevonden die foto's kan lezen. Voeg bijvoorbeeld de integratie Google Generative AI toe (gratis tier); daarna verschijnt hij hier.</p>`}
     </section>`;
   }
 

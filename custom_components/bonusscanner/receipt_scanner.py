@@ -30,8 +30,41 @@ SUBDIR = Path(DOMAIN) / "bonnen"
 MAX_IMAGE = 15 * 1024 * 1024
 
 
+# AITaskEntityFeature: GENERATE_DATA = 1, SUPPORT_ATTACHMENTS = 2
+_READS_PHOTOS = 1 | 2
+
+NO_AI_TASK = (
+    "Geen AI Task gevonden die foto's kan lezen. Voeg een AI-integratie toe, bijvoorbeeld "
+    "Google Generative AI (gratis tier), en kies die in BonusScanner bij Instellingen → Bonnetje scannen."
+)
+
+
 def ai_task_entities(hass: HomeAssistant) -> list[str]:
-    return sorted(s.entity_id for s in hass.states.async_all("ai_task"))
+    """AI Task-entiteiten die data kunnen maken uit een foto."""
+    return sorted(
+        s.entity_id
+        for s in hass.states.async_all("ai_task")
+        if (int(s.attributes.get("supported_features") or 0) & _READS_PHOTOS) == _READS_PHOTOS
+    )
+
+
+def _preferred_entity(hass: HomeAssistant) -> str | None:
+    """De AI Task die bij Instellingen → Systeem → AI Task is gekozen."""
+    try:
+        from homeassistant.components.ai_task.const import DATA_PREFERENCES  # noqa: PLC0415
+
+        return hass.data[DATA_PREFERENCES].gen_data_entity_id
+    except (ImportError, KeyError, AttributeError):
+        return None
+
+
+def resolve_ai_task(hass: HomeAssistant, configured: str | None) -> str | None:
+    """Gekozen entiteit, anders die van Home Assistant, anders de eerste die foto's leest."""
+    capable = ai_task_entities(hass)
+    for candidate in (configured, _preferred_entity(hass)):
+        if candidate and candidate in capable:
+            return candidate
+    return capable[0] if capable else None
 
 
 def _media_dir(hass: HomeAssistant) -> tuple[str, Path]:
@@ -62,10 +95,10 @@ async def async_scan_receipt(
     hass: HomeAssistant, coordinator: BonusscannerCoordinator, content: bytes, content_type: str
 ) -> dict[str, Any]:
     """Sla de foto op, laat de AI Task hem lezen en stel koppelingen voor."""
-    if "ai_task" not in hass.config.components or not ai_task_entities(hass):
-        raise HomeAssistantError(
-            "Geen AI Task gevonden. Stel een AI-integratie in die foto's leest (bijv. Google Gemini) en kies die bij Instellingen → AI Task."
-        )
+    configured = (coordinator.config_entry.options.get(CONF_RECEIPTS) or {}).get("ai_task_entity") or None
+    entity_id = resolve_ai_task(hass, configured) if "ai_task" in hass.config.components else None
+    if entity_id is None:
+        raise HomeAssistantError(NO_AI_TASK)
     key, root = _media_dir(hass)
     receipt_id = uuid.uuid4().hex[:12]
     ext = mimetypes.guess_extension(content_type or "", strict=False) or ".jpg"
@@ -73,7 +106,6 @@ async def async_scan_receipt(
     await hass.async_add_executor_job(_write, root / relative, content)
     media_id = f"media-source://media_source/{key}/{relative.as_posix()}"
 
-    entity_id = (coordinator.config_entry.options.get(CONF_RECEIPTS) or {}).get("ai_task_entity") or None
     try:
         result = await _async_generate(
             hass,
