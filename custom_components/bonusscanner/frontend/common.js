@@ -18,14 +18,15 @@ export const euro = (v) =>
 // ---- Winkels en iconen ----
 // Volgorde per winkel: eigen SVG/PNG in /config/www/bonusscanner/ > bsi:-icoon uit
 // de eigen iconset > officieel icoon dat Home Assistant van de site van de winkel
-// heeft gehaald > gekleurde beginletters. fg/fg2: kleuren van het icoon op de tegel.
+// heeft gehaald > gekleurde beginletters. fg/fg2: kleuren van het icoon op de tegel;
+// logo: er staat een logo in volle kleur in frontend/logos/<slug>.svg.
 
 export const STORES = {
   "albert heijn": { color: "#04ace6" },
   jumbo: { color: "#ffcc00", fg: "#000" },
   lidl: { color: "#0050aa", fg: "#fff000", fg2: "#e60a14" },
   aldi: { color: "#00005f" },
-  plus: { color: "#7fbb1d" },
+  plus: { color: "#7fbb1d", logo: true },
   dirk: { color: "#d2001e" },
   hoogvliet: { color: "#50abf4" },
   dekamarkt: { color: "#e41f13" },
@@ -55,6 +56,8 @@ export const logoHtml = (name, size = 32, icons = {}) => {
   const slug = slugify(name);
   const bsi = BSI_ICONS[bsiName(name)] ? `bsi:${bsiName(name)}` : null;
   const sources = [`/local/bonusscanner/${slug}.svg`, `/local/bonusscanner/${slug}.png`];
+  // Meegeleverd logo in volle kleur (frontend/logos/) gaat vóór het eenkleurige bsi:-icoon.
+  if (info.logo) sources.push(new URL(`./logos/${slug}.svg`, import.meta.url).href);
   if (!bsi) {
     // Vaste URL werkt ook als de iconenlijst van vóór de download is.
     sources.push(icons[slug] || `/api/bonusscanner/icon/${slug}`);
@@ -90,7 +93,7 @@ export const wireLogos = (root) => {
 export const LOGO_CSS = `
   .logo { position: relative; display: inline-flex; flex: none; border-radius: 22%; overflow: hidden; background: var(--logo-color); }
   .logo .initials { margin: auto; color: var(--logo-fg, #fff); font-weight: 700; letter-spacing: .02em; }
-  .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; box-sizing: border-box; padding: 8%; }
+  .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; display: none; box-sizing: border-box; padding: 8%; border: 1px solid rgba(0, 0, 0, .08); border-radius: inherit; }
   .logo img.ok { display: block; }
   .logo ha-icon.brand { margin: auto; color: var(--logo-fg, #fff); display: flex; }
 `;

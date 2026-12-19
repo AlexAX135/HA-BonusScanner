@@ -22,6 +22,9 @@ een tweede kleur; stel die in met `--icon-secondary-color` (anders 50% van de ic
 | `bsi:gall-gall` | Wikimedia Commons, *File:Gall logo.svg* (letters overgetrokken, & als tweede kleur) | zie bronpagina |
 | `bsi:makro` | Wikimedia Commons, *File:Makro Europe logo.svg* (overgetrokken) | zie bronpagina |
 
+**Logo's in volle kleur.** Voor de winkeltegels in het paneel en de kaart staan in `logos/` ook
+logo's in volle kleur (nu: PLUS, uit *File:PLUS supermarket logo.svg*). Die gaan vóór het `bsi:`-icoon.
+
 **Merkrecht.** De merken en logo's zijn eigendom van de betreffende winkels. Ze worden hier alleen
 gebruikt om de winkel aan te duiden; dat impliceert geen goedkeuring of samenwerking. Wil een
 merkhouder een icoon laten verwijderen, open dan een issue, dan halen we het weg.
