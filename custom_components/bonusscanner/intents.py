@@ -74,7 +74,8 @@ _CAPS = re.compile(r"\b[A-Z]{4,}\b")
 def speak(text: Any) -> str:
     """Maak tekst geschikt om voor te lezen."""
     out = _PARENS.sub("", str(text or ""))  # "(Bijv. Premium pilsener blik)"
-    out = out.replace("*", "").replace("€", "").replace("%", " procent")
+    out = re.sub(r"\bop\s*=\s*op\b", "op is op", out, flags=re.IGNORECASE)  # OP=OP
+    out = out.replace("*", "").replace("€", "").replace("%", " procent").replace("=", " is ")
     out = re.sub(r"\s*\+\s*", " plus ", out)  # 1+1 gratis
     out = re.sub(r"\b(\d+)e\b", r"\1de", out)  # 2e gratis
     out = _CAPS.sub(lambda m: m[0].capitalize(), out)  # PLUS, SPAR
@@ -100,6 +101,26 @@ def _best(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for hit in hits:
         seen.setdefault(f"{hit.get('store')}|{hit.get('title')}", hit)
     return sorted(seen.values(), key=lambda h: -_discount(h))
+
+
+def _favorite_best(entries: list[Any], store: str | None = None) -> list[tuple[str, dict[str, Any]]]:
+    """Beste aanbieding per favoriet die aan de drempel voldoet, topdeals eerst."""
+    per_fav: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        for hit in _filter_store(entry.runtime_data.data.favorite_hits, store):
+            if not hit.get("meets"):
+                continue
+            name = hit.get("favorite") or hit.get("match") or ""
+            current = per_fav.get(name)
+            if current is None or (hit.get("top"), _discount(hit)) > (current.get("top"), _discount(current)):
+                per_fav[name] = hit
+    return sorted(per_fav.items(), key=lambda kv: (not kv[1].get("top"), -_discount(kv[1])))
+
+
+def _favorite_part(name: str, hit: dict[str, Any]) -> str:
+    deal = speak(hit.get("deal_text"))
+    top = "topdeal, " if hit.get("top") else ""
+    return f"{speak(name)}, {top}bij {speak(hit.get('store'))}{': ' + deal if deal else ''}."
 
 
 def _filter_store(hits: list[dict[str, Any]], store: str | None) -> list[dict[str, Any]]:
@@ -135,15 +156,29 @@ class DealsIntent(_Base):
         slots = self.async_validate_slots(intent_obj.slots)
         store = slots.get("store", {}).get("value")
         hits = []
-        for entry in self._entries_or_error(intent_obj):
+        entries = self._entries_or_error(intent_obj)
+        for entry in entries:
             hits += entry.runtime_data.data.list_hits + entry.runtime_data.data.keyword_hits
-        hits = _best(_filter_store(hits, store))
+        favorites = _favorite_best(entries, store)
+        fav_keys = {f"{h.get('store')}|{h.get('title')}" for _, h in favorites}
+        hits = [h for h in _best(_filter_store(hits, store)) if f"{h.get('store')}|{h.get('title')}" not in fav_keys]
         where = f" bij {speak(store)}" if store else ""
+        fav_text = ""
+        if favorites:
+            # Favorieten eerst, en duidelijk als favorieten benoemd.
+            parts = [_favorite_part(name, hit) for name, hit in favorites[:MAX_SPOKEN]]
+            noun = "favoriet" if len(favorites) == 1 else "favorieten"
+            fav_text = f"Van je favorieten {'is' if len(favorites) == 1 else 'zijn'} er {len(favorites)}{where} in de aanbieding. {_enumerate(parts)}"
+            if len(favorites) > MAX_SPOKEN:
+                fav_text += f" En nog {len(favorites) - MAX_SPOKEN} {noun} in BonusScanner."
+            if not hits:
+                return _say(intent_obj, fav_text)
+            fav_text += " "
         if not hits:
             return _say(intent_obj, f"Ik zie nu geen aanbiedingen{where} voor je zoektermen of boodschappenlijst.")
         top = [_spoken(h) for h in hits[:MAX_SPOKEN]]
         noun = "aanbieding" if len(hits) == 1 else "aanbiedingen"
-        intro = f"Ik heb {len(hits)} {noun}{where} voor je."
+        intro = f"{fav_text}Verder heb ik {len(hits)} andere {noun}{where} voor je." if fav_text else f"Ik heb {len(hits)} {noun}{where} voor je."
         if len(hits) > MAX_SPOKEN:
             intro += f" Dit zijn de beste {len(top)}."
             more = f" De andere {len(hits) - MAX_SPOKEN} staan in BonusScanner."
@@ -248,23 +283,10 @@ class FavoritesIntent(_Base):
         entries = self._entries_or_error(intent_obj)
         if not any(e.runtime_data.favorites for e in entries):
             return _say(intent_obj, "Je hebt nog geen favorieten. Voeg ze toe in het BonusScanner-paneel.")
-        per_fav: dict[str, dict[str, Any]] = {}
-        for entry in entries:
-            for hit in entry.runtime_data.data.favorite_hits:
-                if not hit.get("meets"):
-                    continue
-                name = hit.get("favorite") or hit.get("match") or ""
-                current = per_fav.get(name)
-                if current is None or (hit.get("top"), _discount(hit)) > (current.get("top"), _discount(current)):
-                    per_fav[name] = hit
-        if not per_fav:
+        ordered = _favorite_best(entries)
+        if not ordered:
             return _say(intent_obj, "Er is nu niets van je favorieten in de aanbieding.")
-        ordered = sorted(per_fav.items(), key=lambda kv: (not kv[1].get("top"), -_discount(kv[1])))
-        parts = []
-        for name, hit in ordered[:MAX_SPOKEN]:
-            deal = speak(hit.get("deal_text"))
-            top = "topdeal, " if hit.get("top") else ""
-            parts.append(f"{speak(name)}, {top}bij {speak(hit.get('store'))}{': ' + deal if deal else ''}.")
+        parts = [_favorite_part(name, hit) for name, hit in ordered[:MAX_SPOKEN]]
         count = len(ordered)
         more = f" En nog {count - MAX_SPOKEN} in BonusScanner." if count > MAX_SPOKEN else ""
         noun = "favoriet is" if count == 1 else "favorieten zijn"

@@ -4,6 +4,13 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.5]
+
+### Verbeterd
+- Assist: bij *Wat is er in de aanbieding?* worden je favorieten nu eerst en apart genoemd
+  ("Van je favorieten zijn er 2 in de aanbieding …"), daarna de overige aanbiedingen.
+- Assist spreekt *OP=OP* uit als "op is op" in plaats van letter voor letter.
+
 ## [0.11.4]
 
 ### Verbeterd

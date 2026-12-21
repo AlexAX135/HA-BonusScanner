@@ -74,6 +74,21 @@ async def test_intents(hass: HomeAssistant, entry) -> None:
     assert text == "1 item van je lijst is in de aanbieding. 2 pepsi, bij Albert Heijn."
 
     assert "nog geen favorieten" in await _ask(hass, "BonusScannerFavorites")
+
+    # Favorieten worden in het algemene overzicht apart en eerst genoemd.
+    entry.runtime_data.data.favorite_hits = [
+        {"favorite": "Mayo", "store": "PLUS", "title": "Alle Calvé mayonaise", "deal_text": "1+1 gratis", "meets": True, "top": True, "effective_pct": 50},
+        {"favorite": "Kaas", "store": "Aldi", "title": "Blauwe kaas", "deal_text": "OP=OP", "meets": True, "effective_pct": 20},
+        {"favorite": "Thee", "store": "Jumbo", "title": "Pickwick", "deal_text": "2e gratis", "meets": False},
+    ]
+    text = await _ask(hass, "BonusScannerDeals")
+    assert text.startswith(
+        "Van je favorieten zijn er 2 in de aanbieding. Eén, Mayo, topdeal, bij Plus: 1 plus 1 gratis. "
+        "Twee, Kaas, bij Aldi: op is op. Verder heb ik 3 andere aanbiedingen voor je."
+    ), text
+    text = await _ask(hass, "BonusScannerDeals", store="Vomar")
+    assert "Ik zie nu geen aanbiedingen bij Vomar" in text
+    entry.runtime_data.data.favorite_hits = []
     assert "nog niets met een aanbieding afgevinkt" in await _ask(hass, "BonusScannerSavings")
     text = await _ask(hass, "BonusScannerCheapest")
     assert text.startswith("Bij Albert Heijn: daar is 1 item van je lijst in de aanbieding")
@@ -118,6 +133,8 @@ def test_speak() -> None:
     assert speak("PLUS") == "Plus"
     assert speak("1+1 gratis") == "1 plus 1 gratis"
     assert speak("2e halve prijs") == "2de halve prijs"
+    assert speak("OP=OP") == "op is op"
+    assert speak("OP = OP") == "op is op"
 
 
 @pytest.mark.parametrize(

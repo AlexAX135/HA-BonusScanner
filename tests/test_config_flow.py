@@ -121,7 +121,7 @@ async def test_setup_sensors_panel_ws_and_options(
     assert state.attributes["per_store"] == {"Albert Heijn": 1, "PLUS": 1}
 
     device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.entry_id)})
-    assert device.sw_version == "0.11.4"
+    assert device.sw_version == "0.11.5"
 
     lst = hass.states.get("sensor.bonusscanner_shopping_list")
     assert lst.state == "1"  # alleen Pepsi Regular is deze week
@@ -142,7 +142,7 @@ async def test_setup_sensors_panel_ws_and_options(
     assert len(data["keyword_hits"]) == 2
     assert len(data["list_hits"]) == 1
     assert data["hidden_list_hits"] == 1  # Pepsi Max is pas volgende week
-    assert msg["result"]["version"] == "0.11.4"
+    assert msg["result"]["version"] == "0.11.5"
     assert "icons" in msg["result"]
 
     # Vaste zoektermen wijzigen vanuit het paneel.
