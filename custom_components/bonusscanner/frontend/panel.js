@@ -235,6 +235,23 @@ class BonusscannerPanel extends HTMLElement {
     </section>`;
   }
 
+  _receiptHistory(entry) {
+    const done = (entry.receipts || []).filter((r) => r.status === "confirmed");
+    if (!done.length) return "";
+    const rows = done
+      .map((r) => {
+        const disc = (r.lines || []).reduce((sum, l) => sum + (l.discount || 0), 0);
+        const day = r.date || String(r.created || "").slice(0, 10);
+        return `<tr><td>${esc(day.slice(8, 10))}-${esc(day.slice(5, 7))}</td><td><b>${esc(r.store || "Bon")}</b><div class="muted-inline">${(r.lines || []).length} regels${r.total != null ? ` · totaal ${esc(money(r.total))}` : ""}</div></td>
+          <td class="amt">${disc ? `<span class="disc">− ${esc(money(disc))}</span>` : ""}</td>
+          <td><button class="link danger rc-undo" data-id="${esc(r.id)}" title="Bon verwijderen en zijn bedragen uit de bespaarteller halen">Verwijderen</button></td></tr>`;
+      })
+      .join("");
+    return `<section class="card rc-history"><details class="sav-list"><summary>Verwerkte bonnen (${done.length})</summary>
+      <p class="muted small">Verwijder je een bon, dan verdwijnen de kortingen die alleen van die bon kwamen, krijgen afgevinkte items hun oude bedrag terug en worden de onthouden prijzen teruggezet. Wat je op je lijst hebt afgevinkt, blijft afgevinkt. Bonnen blijven hier 30 dagen staan.</p>
+      <table>${rows}</table></details></section>`;
+  }
+
   _isFavorite(entry, name) {
     const n = norm(name);
     return (entry.favorites || []).some((f) => norm(f.name) === n || (f.aliases || []).includes(n));
@@ -525,6 +542,7 @@ class BonusscannerPanel extends HTMLElement {
     const pending = (entry.receipts || []).filter((r) => r.status === "pending");
     return `${this._savingsCard(entry)}
       ${pending.map((r) => this._receiptReview(entry, r)).join("")}
+      ${this._receiptHistory(entry)}
       <div class="fav-toolbar">${add}${notifyHint ? `<p class="hint"><ha-icon icon="mdi:bell-outline"></ha-icon>${notifyHint}</p>` : ""}</div>
       ${favs.length ? `<div class="favs">${favs.map((f) => this._favCard(entry, f)).join("")}</div>` : `<div class="empty-state"><ha-icon icon="mdi:star-outline"></ha-icon><p>Nog geen favorieten. Voeg er een toe, of tik op de ster bij een aanbieding.</p></div>`}`;
   }
@@ -894,6 +912,8 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
         .mstack { width: 22px; min-height: 2px; border-radius: 4px 4px 0 0; background: rgba(var(--rgb-success-color, 67,160,71), .35); display: flex; flex-direction: column-reverse; overflow: hidden; }
         .mexact { background: var(--success-color, #43a047); }
         .sav-list { margin-top: 12px; }
+        .rc-history .sav-list { margin-top: 0; }
+        .rc-history .muted.small { margin: 8px 0 0; }
         .sav-list summary { cursor: pointer; font-size: 13px; color: var(--primary-color); }
         .sav-list table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
         .sav-list td { padding: 6px 4px; border-top: 1px solid var(--divider-color); vertical-align: top; }
@@ -1084,6 +1104,24 @@ entity: ${esc(entry.todo_entities[0] || "todo.boodschappen")}</pre>
           { type: "bonusscanner/receipt_confirm", entry_id: entry.entry_id, receipt_id: b.dataset.id, links },
           `Bon verwerkt: ${links.length} ${links.length === 1 ? "regel" : "regels"} meegeteld${ticks ? `, ${ticks} afgevinkt op je lijst` : ""}; prijzen onthouden`
         );
+      })
+    );
+    $$(".rc-undo").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = (entry.receipts || []).find((x) => x.id === b.dataset.id);
+        const name = `${r?.store || "deze bon"}${r?.date ? ` van ${r.date.slice(8, 10)}-${r.date.slice(5, 7)}` : ""}`;
+        if (!window.confirm(`Bon ${name} verwijderen?\n\nDe bedragen van deze bon gaan uit de bespaarteller en de onthouden prijzen worden teruggezet. Afgevinkte items blijven afgevinkt.`)) return;
+        try {
+          const res = await this._hass.callWS({ type: "bonusscanner/receipt_delete", entry_id: entry.entry_id, receipt_id: b.dataset.id });
+          this._data = res;
+          const parts = [];
+          if (res.restored) parts.push(`${res.restored} ${res.restored === 1 ? "besparing" : "besparingen"} teruggezet`);
+          if (res.removed) parts.push(`${res.removed} extra ${res.removed === 1 ? "korting" : "kortingen"} weggehaald`);
+          toast(this, `Bon verwijderd${parts.length ? `: ${parts.join(", ")}` : ""}`);
+        } catch (err) {
+          toast(this, `Mislukt: ${err?.message || err}`);
+        }
+        this._render();
       })
     );
     $$(".rc-delete").forEach((b) => b.addEventListener("click", () => this._ws({ type: "bonusscanner/receipt_delete", entry_id: entry.entry_id, receipt_id: b.dataset.id }, "Bon weggegooid")));

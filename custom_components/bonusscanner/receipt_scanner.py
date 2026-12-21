@@ -17,7 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .receipts import INSTRUCTIONS, candidates, open_records, parse_ai_result, propose, prune_receipts
+from .receipts import INSTRUCTIONS, candidates, open_records, parse_ai_result, propose, prune_receipts, undo_receipt
 
 if TYPE_CHECKING:
     from .coordinator import BonusscannerCoordinator
@@ -140,17 +140,24 @@ async def async_scan_receipt(
     return receipt
 
 
-async def async_delete_receipt(hass: HomeAssistant, coordinator: BonusscannerCoordinator, receipt_id: str) -> bool:
+async def async_delete_receipt(
+    hass: HomeAssistant, coordinator: BonusscannerCoordinator, receipt_id: str
+) -> dict[str, int] | None:
+    """Bon en foto weggooien. Was de bon al bevestigd, dan gaan zijn bedragen en prijzen terug."""
     storage = coordinator.storage
     receipt = next((r for r in storage.receipts if r["id"] == receipt_id), None)
     if receipt is None:
-        return False
+        return None
+    result = {"removed": 0, "restored": 0}
+    if receipt.get("status") == "confirmed":
+        result = undo_receipt(receipt, storage.savings, storage.prices, storage.paid)
     storage.receipts.remove(receipt)
     if receipt.get("file") and hass.config.media_dirs:
         _, root = _media_dir(hass)
         await hass.async_add_executor_job(_unlink, [root / receipt["file"]])
     storage.async_schedule_save()
-    return True
+    coordinator.async_update_listeners()
+    return result
 
 
 def receipt_payload(coordinator: BonusscannerCoordinator) -> list[dict[str, Any]]:

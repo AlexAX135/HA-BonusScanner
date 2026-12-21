@@ -10,15 +10,23 @@ Assistant tonen dat als release notes bij de update.
 - Assist: bij *Wat is er in de aanbieding?* worden je favorieten nu eerst en apart genoemd
   ("Van je favorieten zijn er 2 in de aanbieding …"), daarna de overige aanbiedingen.
 - Assist spreekt *OP=OP* uit als "op is op" in plaats van letter voor letter.
-
-## [0.11.4]
-
-### Verbeterd
 - Een soortnaam zonder merk op je lijst, zoals *Radler*, vindt nu ook merkacties waar hij onder kan
   vallen, bijvoorbeeld *Alle 0.0 Grolsch, Amstel, Bavaria en Warsteiner – 2e gratis*. Zo'n actie staat
   er altijd bij als *Valt dit eronder?* en BonusScanner onthoudt je keuze.
 - Boodschappenkaart: bij gelijke korting staat de actie met de laagste prijs bovenaan, en een specifieke
   actie gaat voor een algemene.
+
+## [0.11.4]
+
+### Nieuw
+- Een bon die je al hebt bevestigd, kun je nu verwijderen. In de Favorieten-tab staat onder de
+  bespaarteller *Verwerkte bonnen*, met per bon een knop *Verwijderen*. De bedragen van die bon gaan
+  dan uit de bespaarteller: korting die alleen van de bon kwam verdwijnt, afgevinkte items krijgen
+  hun oude bedrag (of schatting) terug, en de onthouden prijzen en *laatst betaald* bij je favorieten
+  worden teruggezet. Wat je op je lijst hebt afgevinkt, blijft afgevinkt.
+- Bij bonnen die je vóór deze versie bevestigde, is het oude bedrag niet bewaard. Daar rekent
+  BonusScanner het bedrag opnieuw uit de actie uit, zoals bij afvinken, en blijven onthouden prijzen
+  van lijstitems staan.
 
 ## [0.11.3]
 

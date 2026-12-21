@@ -122,6 +122,9 @@ de bespaarteller slepen of plakken (Ctrl+V).
   *laatst betaald*.
 - Je controleert de koppelingen; na **Bevestigen** tellen de bedragen van de bon als exact en
   vervangen ze schattingen (≈). Korting voor iets dat niet op je lijst stond, kun je meetellen.
+- Een verwerkte bon kun je verwijderen onder *Verwerkte bonnen* in de Favorieten-tab. Zijn bedragen
+  gaan dan uit de bespaarteller en de onthouden prijzen worden teruggezet; afgevinkte items blijven
+  afgevinkt.
 - De foto staat in je mediamap onder `bonusscanner/bonnen` en wordt na 30 dagen gewist. Bij een
   cloud-AI gaat de foto naar die dienst.
 

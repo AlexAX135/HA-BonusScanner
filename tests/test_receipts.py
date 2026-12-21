@@ -14,7 +14,7 @@ from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
 
 from custom_components.bonusscanner.const import CONF_KEYWORDS, CONF_STORES, CONF_TODO_ENTITIES, CONF_WEEK, DEFAULT_URL, DOMAIN
-from custom_components.bonusscanner.receipts import candidates, line_score, open_records, parse_ai_result, propose, remember_prices
+from custom_components.bonusscanner.receipts import apply_line, candidates, line_score, open_records, parse_ai_result, propose, remember_prices, undo_receipt
 
 AI_TEXT = """Hier is de bon:
 ```json
@@ -84,11 +84,49 @@ def test_remember_prices():
     paid = {"f1": {"price": 8.0, "date": "2026-12-01"}}
     assert remember_prices(receipt, {1: "halfvolle melk"}, favorites, prices, paid) == 2
     assert prices == {"halfvolle melk": 1.19}
-    assert paid["f1"] == {"price": 9.99, "date": "2026-12-18", "store": "Albert Heijn", "line": "DE AROMA ROOD BONEN"}
+    assert paid["f1"] == {"price": 9.99, "date": "2026-12-18", "store": "Albert Heijn", "line": "DE AROMA ROOD BONEN", "receipt": "x"}
     assert "f2" not in paid
     # Een oudere bon overschrijft de laatst betaalde prijs niet.
     remember_prices({**receipt, "date": "2026-11-01"}, {}, favorites, prices, paid)
     assert paid["f1"]["date"] == "2026-12-18"
+
+
+def test_undo_receipt():
+    receipt = {**parse_ai_result(AI_TEXT), "id": "x"}
+    favorites = [{"id": "f1", "name": "Douwe Egberts koffiebonen", "aliases": ["aroma rood"]}]
+    prices = {"halfvolle melk": 1.05}
+    paid = {"f1": {"price": 8.0, "date": "2026-12-01"}}
+    record = {"uid": "1", "amount": 0.9, "price": 1.8, "price_source": "remembered", "estimate": True}
+    savings = [record, {"uid": "bon:x:2", "receipt": "x", "amount": 9.99}, {"uid": "bon:y:0", "receipt": "y"}]
+    remember_prices(receipt, {1: "halfvolle melk"}, favorites, prices, paid)
+    apply_line(record, receipt["lines"][0], "x")
+    assert record["price_source"] == "receipt"
+
+    assert undo_receipt(receipt, savings, prices, paid) == {"removed": 1, "restored": 1}
+    assert [r["uid"] for r in savings] == ["1", "bon:y:0"]
+    assert record == {"uid": "1", "amount": 0.9, "price": 1.8, "price_source": "remembered", "estimate": True}
+    assert prices == {"halfvolle melk": 1.05}
+    assert paid == {"f1": {"price": 8.0, "date": "2026-12-01"}}
+
+
+def test_undo_receipt_keeps_later_changes_and_old_receipts():
+    receipt = {**parse_ai_result(AI_TEXT), "id": "x"}
+    favorites = [{"id": "f1", "name": "Douwe Egberts koffiebonen", "aliases": ["aroma rood"]}]
+    prices: dict = {}
+    paid: dict = {}
+    remember_prices(receipt, {1: "halfvolle melk"}, favorites, prices, paid)
+    prices["halfvolle melk"] = 1.25  # later zelf ingevuld
+    assert undo_receipt(receipt, [], prices, paid) == {"removed": 0, "restored": 0}
+    assert prices == {"halfvolle melk": 1.25} and paid == {}
+
+    # Bon van voor 0.11.4: geen undo-gegevens bewaard.
+    hit = {"store": "AH", "deal_text": "25% korting", "price_was": 2.0, "price_now": 1.5}
+    record = {"uid": "1", "hit": hit, "qty": 2, "amount": 3.0, "price": 5.99, "price_source": "receipt", "estimate": False, "receipt": "x", "receipt_line": "AMSTEL"}
+    paid = {"f1": {"price": 9.99, "date": "2026-12-18", "store": "Albert Heijn", "line": "DE AROMA ROOD BONEN"}}
+    old = {k: v for k, v in receipt.items() if k != "undo"}
+    assert undo_receipt(old, [record], {"x": 1.0}, paid)["restored"] == 1
+    assert record["amount"] == 1.0 and record["price_source"] == "feed" and "receipt" not in record
+    assert paid == {}
 
 
 @pytest.fixture(autouse=True)
@@ -170,9 +208,20 @@ async def test_scan_and_confirm(hass: HomeAssistant, aioclient_mock, payload_tex
     assert record["price"] == 5.99 and record["price_source"] == "receipt" and not record["estimate"]
 
     await ws.send_json_auto_id({"type": f"{DOMAIN}/receipt_delete", "entry_id": entry.entry_id, "receipt_id": receipt["id"]})
-    assert (await ws.receive_json())["success"]
+    msg = await ws.receive_json()
     assert not (tmp_path / "bonusscanner" / "bonnen" / f"{receipt['id']}.jpg").exists()
-    assert len(coordinator.storage.savings) == 2  # bevestigde bedragen blijven
+    assert msg["success"], msg
+    assert msg["result"]["removed"] == 1 and msg["result"]["restored"] == 1
+    # De bon is weg: extra korting weg, schatting terug, onthouden prijzen terug.
+    assert coordinator.storage.receipts == []
+    assert not any(r["uid"].startswith("bon:") for r in coordinator.storage.savings)
+    record = coordinator.storage.savings[0]
+    assert record["amount"] == 1.2 and record["estimate"] is True and "receipt" not in record
+    assert coordinator.storage.prices == {}
+    assert msg["result"]["entries"][0]["savings"]["month"]["exact"] == 0
+
+    await ws.send_json_auto_id({"type": f"{DOMAIN}/receipt_delete", "entry_id": entry.entry_id, "receipt_id": receipt["id"]})
+    assert not (await ws.receive_json())["success"]
 
 
 async def test_resolve_ai_task(hass) -> None:
