@@ -4,6 +4,12 @@ Elke versie krijgt hier een kopje `## [x.y.z]`. Bij een nieuwe versie op main
 maakt GitHub automatisch een release met dit stuk als tekst; HACS en Home
 Assistant tonen dat als release notes bij de update.
 
+## [0.11.6]
+
+### Verbeterd
+- Assist spreekt bedragen uit zoals je ze zegt: *€0,99* wordt "99 cent", *€1,50* "1 euro 50" en
+  *€2,00* "2 euro".
+
 ## [0.11.5]
 
 ### Verbeterd

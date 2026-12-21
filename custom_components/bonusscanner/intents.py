@@ -56,7 +56,22 @@ def _discount(hit: dict[str, Any]) -> float:
 
 
 def _euro(value: Any) -> str:
-    return f"{value:.2f}".replace(".", ",") + " euro" if isinstance(value, (int, float)) else ""
+    """Bedrag zoals je het zegt: "99 cent", "2 euro", "1 euro 50"."""
+    if not isinstance(value, (int, float)):
+        return ""
+    cents = round(value * 100)
+    euros, rest = divmod(cents, 100)
+    if euros == 0:
+        return f"{rest} cent"
+    return f"{euros} euro" + (f" {rest}" if rest else "")
+
+
+_MONEY = re.compile(r"€\s*(\d+)(?:[,.](\d{1,2}))?|(\d+)(?:[,.](\d{1,2}))?\s*(?:€|euro\b)", re.IGNORECASE)
+
+
+def _money_words(m: re.Match[str]) -> str:
+    whole, frac = (m[1], m[2]) if m[1] is not None else (m[3], m[4])
+    return _euro(int(whole) + int((frac or "0").ljust(2, "0")) / 100)
 
 
 def _saving(hit: dict[str, Any]) -> float:
@@ -75,6 +90,7 @@ def speak(text: Any) -> str:
     """Maak tekst geschikt om voor te lezen."""
     out = _PARENS.sub("", str(text or ""))  # "(Bijv. Premium pilsener blik)"
     out = re.sub(r"\bop\s*=\s*op\b", "op is op", out, flags=re.IGNORECASE)  # OP=OP
+    out = _MONEY.sub(_money_words, out)  # €0,99 -> 99 cent
     out = out.replace("*", "").replace("€", "").replace("%", " procent").replace("=", " is ")
     out = re.sub(r"\s*\+\s*", " plus ", out)  # 1+1 gratis
     out = re.sub(r"\b(\d+)e\b", r"\1de", out)  # 2e gratis

@@ -65,7 +65,7 @@ async def test_intents(hass: HomeAssistant, entry) -> None:
     assert "Ik zie nu geen aanbiedingen bij Vomar" in await _ask(hass, "BonusScannerDeals", store="Vomar")
 
     text = await _ask(hass, "BonusScannerSearch", product="pepsi")
-    assert text == "Ja, voor pepsi heb ik 1 aanbieding. Bij Albert Heijn: Pepsi Regular, voor 1,50 euro."
+    assert text == "Ja, voor pepsi heb ik 1 aanbieding. Bij Albert Heijn: Pepsi Regular, voor 1 euro 50."
     # Pepsi Max is pas volgende week in de aanbieding (week-instelling: deze week).
     assert "niet in de aanbieding" in await _ask(hass, "BonusScannerSearch", product="pepsi max")
     assert await _ask(hass, "BonusScannerSearch", product="kaviaar") == "Nee, kaviaar is nu niet in de aanbieding."
@@ -134,6 +134,10 @@ def test_speak() -> None:
     assert speak("1+1 gratis") == "1 plus 1 gratis"
     assert speak("2e halve prijs") == "2de halve prijs"
     assert speak("OP=OP") == "op is op"
+    assert speak("Nu €0,99") == "Nu 99 cent"
+    assert speak("2 voor €3,99") == "2 voor 3 euro 99"
+    assert speak("€ 5") == "5 euro"
+    assert speak("1,50 euro korting") == "1 euro 50 korting"
     assert speak("OP = OP") == "op is op"
 
 
